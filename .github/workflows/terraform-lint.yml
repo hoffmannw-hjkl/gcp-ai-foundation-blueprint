@@ -22,7 +22,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a897f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: "1.9.5"
+          terraform_version: "1.17.3"
 
       - name: Check Terraform Formatting
         run: terraform fmt -check -recursive

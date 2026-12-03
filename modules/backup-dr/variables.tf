@@ -62,3 +62,14 @@ variable "gke_backup_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "gke_backup_delete_lock_days" {
+  description = "Minimum number of days during which GKE backups cannot be deleted (default 0 for sandboxes, recommended 7 for Profile B production)."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.gke_backup_delete_lock_days >= 0 && var.gke_backup_delete_lock_days <= 365
+    error_message = "gke_backup_delete_lock_days must be between 0 and 365 days."
+  }
+}

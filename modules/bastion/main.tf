@@ -9,10 +9,10 @@ terraform {
 }
 
 # ------------------------------------------------------------------------------
-# Debian 12 Base Image
+# Debian 13 Base Image
 # ------------------------------------------------------------------------------
-data "google_compute_image" "debian_12" {
-  family  = "debian-12"
+data "google_compute_image" "debian_13" {
+  family  = "debian-13"
   project = "debian-cloud"
 }
 
@@ -67,7 +67,7 @@ resource "google_compute_instance" "bastion" {
 
   boot_disk {
     initialize_params {
-      image = data.google_compute_image.debian_12.self_link
+      image = data.google_compute_image.debian_13.self_link
       size  = 30
       type  = "pd-standard"
     }

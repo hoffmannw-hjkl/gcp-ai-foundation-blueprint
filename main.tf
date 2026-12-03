@@ -15,7 +15,12 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  name_prefix = var.enable_random_suffix ? "${var.resource_prefix}-${random_string.suffix[0].result}" : var.resource_prefix
+  name_prefix            = var.enable_random_suffix ? "${var.resource_prefix}-${random_string.suffix[0].result}" : var.resource_prefix
+  effective_kms_key_name = var.kms_key_name != "" ? var.kms_key_name : (var.enable_kms ? module.security_kms[0].crypto_key_id : "")
+  compute_sa_members = merge(
+    var.enable_gke ? { gke = "serviceAccount:${module.gke[0].workload_service_account_email}" } : {},
+    var.enable_cloudrun ? { cloudrun = "serviceAccount:${module.cloudrun[0].service_account_email}" } : {}
+  )
 }
 
 # 1. Foundation Networking (VPC, Subnet, Secondary Ranges, Cloud NAT, PSA)
@@ -44,6 +49,7 @@ module "security_waf" {
   policy_name                = "${local.name_prefix}-waf-policy"
   enable_adaptive_protection = true
   enable_owasp_rules         = true
+  enforce_sqli_xss           = var.waf_enforce_sqli_xss
   enable_rate_limiting       = true
   excluded_upload_paths      = var.excluded_upload_paths
   create_external_ip         = true
@@ -65,7 +71,7 @@ module "data_ai" {
   rag_bucket_name            = "${var.project_id}-${local.name_prefix}-rag-docs"
   artifacts_bucket_name      = "${var.project_id}-${local.name_prefix}-artifacts"
   force_destroy              = var.force_destroy
-  kms_key_name               = var.kms_key_name
+  kms_key_name               = local.effective_kms_key_name
   labels                     = var.labels
 }
 
@@ -157,14 +163,59 @@ module "backup_dr" {
   count  = var.enable_backup_dr ? 1 : 0
   source = "./modules/backup-dr"
 
-  project_id                 = var.project_id
-  region                     = var.region
-  dr_region                  = var.dr_region
-  vault_prefix               = local.name_prefix
-  daily_retention_days       = var.backup_daily_retention_days
-  weekly_retention_weeks     = var.backup_weekly_retention_weeks
-  enable_geo_vault           = var.enable_geo_dr_vault
-  enable_gke_workload_backup = var.enable_gke
-  gke_cluster_id             = var.enable_gke ? module.gke[0].cluster_id : ""
+  project_id                  = var.project_id
+  region                      = var.region
+  dr_region                   = var.dr_region
+  vault_prefix                = local.name_prefix
+  daily_retention_days        = var.backup_daily_retention_days
+  weekly_retention_weeks      = var.backup_weekly_retention_weeks
+  enable_geo_vault            = var.enable_geo_dr_vault
+  enable_gke_workload_backup  = var.enable_gke
+  gke_cluster_id              = var.enable_gke ? module.gke[0].cluster_id : ""
+  gke_backup_delete_lock_days = var.gke_backup_delete_lock_days
+}
+
+# 10. Artifact Registry (Optional: Regional Docker Registry with Cleanup Policies)
+module "artifact_registry" {
+  count  = var.enable_artifact_registry ? 1 : 0
+  source = "./modules/artifact-registry"
+
+  project_id     = var.project_id
+  region         = var.region
+  repository_id  = "${local.name_prefix}-docker"
+  kms_key_name   = var.kms_key_name
+  reader_members = local.compute_sa_members
+  labels         = var.labels
+}
+
+# 11. Security: Managed Cloud KMS CMEK (Optional: 90-Day Automatic Rotation)
+module "security_kms" {
+  count  = var.enable_kms && var.kms_key_name == "" ? 1 : 0
+  source = "./modules/security-kms"
+
+  project_id      = var.project_id
+  region          = var.region
+  keyring_name    = "${local.name_prefix}-keyring"
+  key_name        = "${local.name_prefix}-cmek"
+  rotation_period = var.kms_rotation_period
+  labels          = var.labels
+}
+
+# 12. Sovereign AI Governance (Optional: Model Armor, Secret Manager, Discovery Engine, VPC-SC)
+module "ai_governance" {
+  count  = var.enable_ai_governance ? 1 : 0
+  source = "./modules/ai-governance"
+
+  project_id              = var.project_id
+  region                  = var.region
+  model_armor_template_id = "${local.name_prefix}-guardrail"
+  secret_id               = "${local.name_prefix}-app-config"
+  kms_key_name            = var.kms_key_name
+  deletion_protection     = var.deletion_protection
+  secret_accessor_members = local.compute_sa_members
+  enable_vpc_sc           = var.enable_vpc_sc
+  access_policy_id        = var.access_policy_id
+  vpc_sc_perimeter_name   = "${replace(local.name_prefix, "-", "_")}_perimeter"
+  labels                  = var.labels
 }
 

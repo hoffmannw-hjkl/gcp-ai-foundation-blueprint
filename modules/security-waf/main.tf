@@ -60,15 +60,15 @@ resource "google_compute_security_policy" "waf_policy" {
   #     and protocol-attack signatures. Without this exclusion every document
   #     upload is rejected with a 403 (body_denied_by_security_policy).
   #
-  #  2. Preview mode is kept ONLY for the SQLi (2000) and XSS (2001) rules, which
-  #     still produce false positives on IAP session cookies and redirect tokens.
-  #     All other rules are actively enforced: leaving the whole rule set in
-  #     preview would mean the WAF logs attacks without ever blocking them.
+  #  2. SQLi (2000) and XSS (2001) default to preview mode (enforce_sqli_xss = false)
+  #     to avoid false positives on IAP session cookies and redirect tokens during demos.
+  #     Set enforce_sqli_xss = true (Profile B production) to actively enforce SQLi/XSS
+  #     blocking unless global preview_mode = true is enabled.
   # ----------------------------------------------------------------------------
   dynamic "rule" {
     for_each = var.enable_owasp_rules ? [
-      { priority = "2000", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('sqli-v33-stable', ['owasp-crs-v030301-id942420-sqli', 'owasp-crs-v030301-id942421-sqli', 'owasp-crs-v030301-id942430-sqli', 'owasp-crs-v030301-id942431-sqli', 'owasp-crs-v030301-id942432-sqli'])", desc = "OWASP CRS: SQL Injection protection", preview = true },
-      { priority = "2001", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('xss-v33-stable')", desc = "OWASP CRS: Cross-Site Scripting (XSS) protection", preview = true },
+      { priority = "2000", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('sqli-v33-stable', ['owasp-crs-v030301-id942420-sqli', 'owasp-crs-v030301-id942421-sqli', 'owasp-crs-v030301-id942430-sqli', 'owasp-crs-v030301-id942431-sqli', 'owasp-crs-v030301-id942432-sqli'])", desc = "OWASP CRS: SQL Injection protection", preview = var.preview_mode || !var.enforce_sqli_xss },
+      { priority = "2001", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('xss-v33-stable')", desc = "OWASP CRS: Cross-Site Scripting (XSS) protection", preview = var.preview_mode || !var.enforce_sqli_xss },
       { priority = "2002", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('lfi-v33-stable')", desc = "OWASP CRS: Local File Inclusion (LFI) protection", preview = var.preview_mode },
       { priority = "2003", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('rfi-v33-stable')", desc = "OWASP CRS: Remote File Inclusion (RFI) protection", preview = var.preview_mode },
       { priority = "2004", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('rce-v33-stable')", desc = "OWASP CRS: Remote Code Execution (RCE) protection", preview = var.preview_mode },

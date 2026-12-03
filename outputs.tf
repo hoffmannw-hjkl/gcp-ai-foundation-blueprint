@@ -158,16 +158,53 @@ output "bastion_zone" {
   value       = var.enable_bastion ? var.zone : null
 }
 
+output "kms_keyring_id" {
+  description = "Managed Cloud KMS KeyRing resource ID (if enable_kms is true and kms_key_name is empty)."
+  value       = try(module.security_kms[0].keyring_id, null)
+}
+
+output "kms_crypto_key_id" {
+  description = "Effective Cloud KMS CMEK CryptoKey resource ID used for GCS and BigQuery encryption."
+  value       = local.effective_kms_key_name != "" ? local.effective_kms_key_name : null
+}
+
+output "artifact_registry_repository_id" {
+  description = "Short repository ID of the regional Docker Artifact Registry repository (if enabled)."
+  value       = try(module.artifact_registry[0].repository_id, null)
+}
+
+output "artifact_registry_repository_url" {
+  description = "Regional Docker Artifact Registry URL prefix for container builds and deployments (if enabled)."
+  value       = try(module.artifact_registry[0].repository_url, null)
+}
+
+output "model_armor_template_name" {
+  description = "Fully qualified Model Armor guardrail template resource name (if enable_ai_governance is true)."
+  value       = try(module.ai_governance[0].model_armor_template_name, null)
+}
+
+output "ai_governance_secret_name" {
+  description = "Fully qualified Secret Manager baseline secret resource name (if enable_ai_governance is true)."
+  value       = try(module.ai_governance[0].secret_name, null)
+}
+
+output "vpc_sc_perimeter_name" {
+  description = "Fully qualified VPC Service Controls perimeter name (if enable_ai_governance, enable_vpc_sc, and access_policy_id are set)."
+  value       = try(module.ai_governance[0].vpc_sc_perimeter_name, null)
+}
+
 output "agentic_platform_config" {
   description = "Plug-and-play Vertex AI Agent Engine & ADK 2.0 runtime configuration for multi-agent swarms."
   value = {
-    project_id             = var.project_id
-    region                 = var.region
-    vertex_ai_endpoint     = "${var.region}-aiplatform.googleapis.com"
-    lakehouse_dataset_id   = module.data_ai.dataset_id
-    rag_bucket_name        = module.data_ai.rag_bucket_name
-    artifacts_bucket_name  = module.data_ai.artifacts_bucket_name
-    workload_identity_pool = "${var.project_id}.svc.id.goog"
+    project_id                = var.project_id
+    region                    = var.region
+    vertex_ai_endpoint        = "${var.region}-aiplatform.googleapis.com"
+    lakehouse_dataset_id      = module.data_ai.dataset_id
+    rag_bucket_name           = module.data_ai.rag_bucket_name
+    artifacts_bucket_name     = module.data_ai.artifacts_bucket_name
+    artifact_registry_url     = try(module.artifact_registry[0].repository_url, null)
+    model_armor_template_name = try(module.ai_governance[0].model_armor_template_name, null)
+    workload_identity_pool    = "${var.project_id}.svc.id.goog"
   }
 }
 

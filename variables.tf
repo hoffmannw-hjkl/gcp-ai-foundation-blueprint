@@ -72,6 +72,12 @@ variable "enable_waf" {
   default     = true
 }
 
+variable "waf_enforce_sqli_xss" {
+  description = "Actively enforce Cloud Armor OWASP SQLi (2000) and XSS (2001) rules (false keeps preview mode for IAP demos; set true for Profile B production)."
+  type        = bool
+  default     = false
+}
+
 variable "excluded_upload_paths" {
   description = "List of URL path prefixes excluded from Cloud Armor OWASP body inspection to prevent false positives on document/PDF uploads."
   type        = list(string)
@@ -175,6 +181,17 @@ variable "enable_geo_dr_vault" {
   default     = true
 }
 
+variable "gke_backup_delete_lock_days" {
+  description = "Minimum number of days during which Backup for GKE backups cannot be deleted (default 0 for sandboxes, recommended 7 for Profile B production)."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.gke_backup_delete_lock_days >= 0 && var.gke_backup_delete_lock_days <= 365
+    error_message = "The gke_backup_delete_lock_days must be between 0 and 365 days."
+  }
+}
+
 variable "deletion_protection" {
   description = "Enable deletion protection on stateful compute and data resources (recommended false for demos/sandboxes, true for production)."
   type        = bool
@@ -188,7 +205,48 @@ variable "force_destroy" {
 }
 
 variable "kms_key_name" {
-  description = "Optional Cloud KMS CryptoKey ID (CMEK) for customer-managed encryption on BigQuery datasets and Cloud Storage buckets."
+  description = "Optional existing Cloud KMS CryptoKey ID (CMEK) for customer-managed encryption. When empty and enable_kms is true, a managed 90-day rotating CMEK key is provisioned."
+  type        = string
+  default     = ""
+}
+
+variable "enable_kms" {
+  description = "Provision managed Cloud KMS KeyRing and symmetric CMEK CryptoKey (90-day automatic rotation) wired to GCS and BigQuery when kms_key_name is empty."
+  type        = bool
+  default     = false
+}
+
+variable "kms_rotation_period" {
+  description = "Automatic rotation period for the managed Cloud KMS CMEK key in seconds (default: 7776000s = 90 days)."
+  type        = string
+  default     = "7776000s"
+
+  validation {
+    condition     = can(regex("^[0-9]+s$", var.kms_rotation_period))
+    error_message = "The kms_rotation_period must be a duration string in seconds (e.g. 7776000s)."
+  }
+}
+
+variable "enable_artifact_registry" {
+  description = "Provision a regional Docker Artifact Registry repository with automated cleanup policies and compute SA reader IAM."
+  type        = bool
+  default     = true
+}
+
+variable "enable_ai_governance" {
+  description = "Provision Sovereign AI Governance module (Model Armor guardrails, regional Secret Manager secret, Discovery Engine API, optional VPC-SC)."
+  type        = bool
+  default     = false
+}
+
+variable "enable_vpc_sc" {
+  description = "Enable optional VPC Service Controls perimeter inside the AI Governance module (requires access_policy_id != \"\")."
+  type        = bool
+  default     = false
+}
+
+variable "access_policy_id" {
+  description = "Numeric Access Context Manager policy ID for VPC Service Controls (leave empty in Argolis sandboxes without Org Admin)."
   type        = string
   default     = ""
 }

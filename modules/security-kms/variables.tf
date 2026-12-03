@@ -1,0 +1,56 @@
+variable "project_id" {
+  description = "The GCP project ID to deploy Cloud KMS resources into."
+  type        = string
+}
+
+variable "region" {
+  description = "Primary GCP region for the KMS KeyRing and CryptoKey."
+  type        = string
+  default     = "europe-west1"
+}
+
+variable "keyring_name" {
+  description = "Name of the Cloud KMS KeyRing."
+  type        = string
+  default     = "ai-foundation-keyring"
+}
+
+variable "key_name" {
+  description = "Name of the symmetric Cloud KMS CryptoKey used for CMEK."
+  type        = string
+  default     = "ai-foundation-cmek"
+}
+
+variable "rotation_period" {
+  description = "Automatic key rotation period in seconds (default: 7776000s = 90 days)."
+  type        = string
+  default     = "7776000s"
+
+  validation {
+    condition     = can(regex("^[0-9]+s$", var.rotation_period))
+    error_message = "rotation_period must be a duration string in seconds (e.g. 7776000s for 90 days)."
+  }
+}
+
+variable "protection_level" {
+  description = "Protection level for generated key versions (SOFTWARE or HSM)."
+  type        = string
+  default     = "SOFTWARE"
+
+  validation {
+    condition     = contains(["SOFTWARE", "HSM"], var.protection_level)
+    error_message = "protection_level must be either SOFTWARE or HSM."
+  }
+}
+
+variable "additional_encrypter_decrypter_members" {
+  description = "Optional map of additional IAM members (keyed by static label) granted roles/cloudkms.cryptoKeyEncrypterDecrypter on the CMEK key."
+  type        = map(string)
+  default     = {}
+}
+
+variable "labels" {
+  description = "Resource labels attached to the Cloud KMS CryptoKey."
+  type        = map(string)
+  default     = {}
+}

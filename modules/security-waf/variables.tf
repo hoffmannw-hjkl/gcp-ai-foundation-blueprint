@@ -51,6 +51,12 @@ variable "preview_mode" {
   default     = false
 }
 
+variable "enforce_sqli_xss" {
+  description = "Actively enforce OWASP SQLi (2000) and XSS (2001) rules instead of preview mode (default false for IAP demos, set true for Profile B production)."
+  type        = bool
+  default     = false
+}
+
 variable "allowed_ip_ranges" {
   description = "Optional list of CIDR ranges explicitly allowed to access frontends."
   type        = list(string)

@@ -56,7 +56,7 @@ resource "google_gke_backup_backup_plan" "app_backup_plan" {
 
   retention_policy {
     backup_retain_days      = var.gke_backup_retention_days
-    backup_delete_lock_days = 0
+    backup_delete_lock_days = var.gke_backup_delete_lock_days
   }
 
   backup_schedule {
