@@ -1,7 +1,8 @@
 .PHONY: help verify fmt validate plan demo-light demo-enterprise sync-gtm
 
-PROJECT_ID ?= wh-ai-blueprint-a363
-REGION     ?= europe-west1
+PROJECT_ID   ?= my-gcp-ai-project-id
+REGION       ?= europe-west1
+KMS_KEY_NAME ?=
 
 help: ## Affiche l'aide interactive des commandes de démo et de vérification
 	@echo "================================================================================"
@@ -20,11 +21,11 @@ validate: ## Initialise (sans backend) et valide la syntaxe des 9 modules Terraf
 
 demo-light: ## Simule un déploiement Profil Lightweight Serverless (Cloud Run + GCS + BQ + Vertex AI)
 	@terraform plan -var="project_id=$(PROJECT_ID)" -var="region=$(REGION)" \
-		-var="enable_gke=false" -var="enable_bastion=false" -var="enable_waf=false" -var="enable_backup_dr=false"
+		-var="enable_gke=false" -var="enable_cloudrun=true" -var="enable_bastion=false" -var="enable_waf=false" -var="enable_backup_dr=false"
 
 demo-enterprise: ## Simule un déploiement Profil Full Enterprise Production (GKE Autopilot + WAF + CMEK + WORM)
 	@terraform plan -var="project_id=$(PROJECT_ID)" -var="region=$(REGION)" \
-		-var="enable_gke=true" -var="enable_cloudrun=true" -var="enable_waf=true" -var="enable_backup_dr=true" -var="enable_cmek=true"
+		-var="enable_gke=true" -var="enable_cloudrun=true" -var="enable_bastion=true" -var="enable_waf=true" -var="enable_backup_dr=true" -var="deletion_protection=true" -var="kms_key_name=$(KMS_KEY_NAME)"
 
 sync-gtm: ## Synchronise la branche courante vers cloud-gtm/gcp-ai-foundation-blueprint via Pull Request
 	@./scripts/sync-gtm.sh --force

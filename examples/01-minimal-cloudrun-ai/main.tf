@@ -64,11 +64,14 @@ module "data_ai" {
 module "cloudrun" {
   source = "../../modules/compute-cloudrun"
 
-  project_id            = var.project_id
-  region                = var.region
-  service_name          = "${local.name_prefix}-api"
-  enable_vpc_connector  = true
-  vpc_network_name      = module.networking.network_name
-  vpc_connector_cidr    = "10.8.0.0/28"
-  allow_unauthenticated = true
+  project_id               = var.project_id
+  region                   = var.region
+  service_name             = "${local.name_prefix}-api"
+  enable_direct_vpc_egress = true
+  vpc_network_name         = module.networking.network_name
+  subnet_name              = module.networking.subnet_name
+  dataset_id               = module.data_ai.dataset_id
+  rag_bucket_name          = module.data_ai.rag_bucket_name
+  artifacts_bucket_name    = module.data_ai.artifacts_bucket_name
+  allow_unauthenticated    = false
 }

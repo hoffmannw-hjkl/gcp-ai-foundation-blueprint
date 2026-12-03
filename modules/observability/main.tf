@@ -79,16 +79,23 @@ resource "google_monitoring_alert_policy" "high_error_rate" {
   conditions {
     display_name = "HTTP 5xx error rate > 5% over 5m"
     condition_threshold {
-      filter          = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\" metric.label.response_code_class=\"500\""
-      duration        = "300s"
-      comparison      = "COMPARISON_GT"
-      threshold_value = 5
+      filter             = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\" metric.label.response_code_class=\"500\""
+      denominator_filter = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\""
+      duration           = "300s"
+      comparison         = "COMPARISON_GT"
+      threshold_value    = 0.05
       trigger {
         count = 1
       }
       aggregations {
-        alignment_period   = "60s"
-        per_series_aligner = "ALIGN_RATE"
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_RATE"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+      denominator_aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_RATE"
+        cross_series_reducer = "REDUCE_SUM"
       }
     }
   }

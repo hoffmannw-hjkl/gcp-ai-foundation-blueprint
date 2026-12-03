@@ -20,9 +20,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a897f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: "1.9.0"
+          terraform_version: "1.9.5"
 
       - name: Check Terraform Formatting
         run: terraform fmt -check -recursive
@@ -41,11 +41,14 @@ jobs:
             fi
           done
 
-      - name: Validate Examples
+      - name: Validate Terraform Examples
         run: |
           for dir in examples/*/; do
-            if [ -d "$dir" ]; then
+            if ls "$dir"*.tf >/dev/null 2>&1; then
               echo "Validating $dir..."
               (cd "$dir" && terraform init -backend=false && terraform validate)
             fi
           done
+
+      - name: Static Security & GTM Hygiene Gate
+        run: SKIP_LIVE_PLAN=1 ./.agents/skills/terraform-blueprint-validation/scripts/verify.sh

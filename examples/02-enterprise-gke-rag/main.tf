@@ -78,6 +78,9 @@ module "gke" {
   subnet_id                     = module.networking.subnet_id
   pods_secondary_range_name     = module.networking.pods_secondary_range_name
   services_secondary_range_name = module.networking.services_secondary_range_name
+  dataset_id                    = module.data_ai.dataset_id
+  rag_bucket_name               = module.data_ai.rag_bucket_name
+  artifacts_bucket_name         = module.data_ai.artifacts_bucket_name
   deletion_protection           = false
 }
 

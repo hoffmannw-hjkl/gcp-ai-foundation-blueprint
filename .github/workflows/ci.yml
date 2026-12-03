@@ -21,5 +21,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build & Test
-        run: echo "Repository initialized with 15m timeout and concurrency cancellation guardrails."
+      - name: Shell Script Syntax Check
+        run: |
+          bash -n scripts/bootstrap.sh
+          bash -n scripts/sync-gtm.sh
+          bash -n .agents/skills/terraform-blueprint-validation/scripts/verify.sh
+      - name: Python Proxy Syntax Check
+        run: python3 -m py_compile examples/04-rag-comparison-chatbot/proxy.py
+      - name: Go Example Vet
+        working-directory: examples/04-rag-comparison-chatbot
+        run: go vet main.go
