@@ -96,14 +96,14 @@ Dans **Jetski / Antigravity / Gemini CLI**, copier-coller l'un des prompts suiva
 ## 🔹 Étape 4 : Exécution du Gatekeeper Automatisé M1L1 (`make verify`)
 
 ### 1. 🖱️ Action à réaliser
-Lancer le script de vérification du skill `terraform-foundation-validator` :
+Lancer le script de vérification du skill `terraform-blueprint-validation` :
 ```bash
 make verify
 ```
-*(ou directement `./.agents/skills/terraform-foundation-validator/scripts/verify.sh`)*
+*(ou directement `./.agents/skills/terraform-blueprint-validation/scripts/verify.sh`)*
 
 ### 2. 🤖 Quel Skill entre en action sous le capot
-Le skill **[`terraform-foundation-validator`](../.agents/skills/terraform-foundation-validator/SKILL.md)** exécute 3 contrôles déterministes :
+Le skill **[`terraform-blueprint-validation`](../.agents/skills/terraform-blueprint-validation/SKILL.md)** exécute 3 contrôles déterministes :
 1. `terraform fmt -check -recursive` (conformité du style HCL).
 2. `terraform validate` sur la racine et les 9 sous-modules.
 3. Un scan de sécurité statique vérifiant l'absence de `allUsers` / `allAuthenticatedUsers` et la présence des verrous WORM.
@@ -124,8 +124,8 @@ terraform output
 
 ### 2. 🤖 Ce qui se passe sous le capot
 Le fichier [`outputs.tf`](../outputs.tf) expose :
-- `cloud_run_service_url` & `rag_docs_bucket_name` ➔ utilisés par **[`app-rag-comparison`](https://rag.hoffmannw.demo.altostrat.com)**
-- `gke_cluster_name`, `gke_get_credentials_command`, `bigquery_dataset_id` & `workload_identity_pool` ➔ utilisés par **[`civiclens`](https://civiclens.hoffmannw.demo.altostrat.com)**
+- `cloudrun_service_uri` & `rag_bucket_name` ➔ utilisés par **`app-rag-comparison`** (`https://rag.<votre-domaine>.demo.altostrat.com`)
+- `gke_cluster_name`, `gke_get_credentials_command`, `lakehouse_dataset_id` & `workload_identity_pool` ➔ utilisés par **`civiclens`** (`https://civiclens.<votre-domaine>.demo.altostrat.com`)
 
 ### 3. 👀 Ce qu'il faut observer & 💡 Message clé client
 - **💡 Transition vers la suite de la démo** : *« Maintenant que notre fondation réseau, sécurité et Data/IA est posée, voyons comment nos deux applications métiers — le comparateur RAG Agentique sur Cloud Run et l'observatoire des finances publiques CivicLens sur GKE Autopilot — l'exploitent en temps réel. »*

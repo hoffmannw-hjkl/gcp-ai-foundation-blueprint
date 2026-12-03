@@ -96,13 +96,13 @@ In **Jetski / Antigravity / Gemini CLI**, run one of the following prompts live:
 ## 🔹 Stage 4: Running the Automated M1L1 Gatekeeper (`make verify`)
 
 ### 1. 🖱️ Action to Perform
-Run the `terraform-foundation-validator` verification script:
+Run the `terraform-blueprint-validation` verification script:
 ```bash
 make verify
 ```
 
 ### 2. 🤖 Which Skill Acts Under the Hood
-The **[`terraform-foundation-validator`](../.agents/skills/terraform-foundation-validator/SKILL.md)** skill executes 3 deterministic checks:
+The **[`terraform-blueprint-validation`](../.agents/skills/terraform-blueprint-validation/SKILL.md)** skill executes 3 deterministic checks:
 1. `terraform fmt -check -recursive`
 2. `terraform validate` across root and all 9 child modules
 3. Static security assertions (zero public IAM exposure, mandatory WORM retention locks)
@@ -123,5 +123,5 @@ terraform output
 
 ### 2. 🤖 What Happens Under the Hood
 [`outputs.tf`](../outputs.tf) exports:
-- `cloud_run_service_url` & `rag_docs_bucket_name` ➔ consumed by **[`app-rag-comparison`](https://rag.hoffmannw.demo.altostrat.com)**
-- `gke_cluster_name`, `gke_get_credentials_command`, `bigquery_dataset_id` & `workload_identity_pool` ➔ consumed by **[`civiclens`](https://civiclens.hoffmannw.demo.altostrat.com)**
+- `cloudrun_service_uri` & `rag_bucket_name` ➔ consumed by **`app-rag-comparison`** (`https://rag.<your-domain>.demo.altostrat.com`)
+- `gke_cluster_name`, `gke_get_credentials_command`, `lakehouse_dataset_id` & `workload_identity_pool` ➔ consumed by **`civiclens`** (`https://civiclens.<your-domain>.demo.altostrat.com`)

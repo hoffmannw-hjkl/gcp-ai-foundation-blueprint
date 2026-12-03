@@ -87,7 +87,7 @@ The blueprint consists of 9 decoupled, composable Terraform modules:
 
 ## Turnkey Architecture Profiles (Reusability)
 
-To streamline reuse across different environments (rapid demonstrations vs sovereign enterprise production), [`terraform.tfvars.example`](file:///usr/local/google/home/hoffmannw/gcp-ai-foundation-blueprint/terraform.tfvars.example) provides two pre-configured profiles:
+To streamline reuse across different environments (rapid demonstrations vs sovereign enterprise production), [`terraform.tfvars.example`](./terraform.tfvars.example) provides two pre-configured profiles:
 
 | Profile | Target Use Case | Compute & Security Configuration | Provisioning Time & Cost |
 | :--- | :--- | :--- | :--- |

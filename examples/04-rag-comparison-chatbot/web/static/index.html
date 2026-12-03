@@ -71,7 +71,7 @@
       <div class="border-2 border-dashed border-slate-800 hover:border-blue-500/50 rounded-xl p-3 text-center transition-colors bg-slate-950/50 mb-4 cursor-pointer" onclick="openUploadModal()">
         <i class="fa-solid fa-cloud-arrow-up text-xl text-blue-400 mb-1"></i>
         <p class="text-xs font-medium text-slate-200">Ajouter un document à la volée</p>
-        <p class="text-[10px] text-slate-500">PDF, TXT, DOCX ou URL Web</p>
+        <p class="text-[10px] text-slate-300">PDF, TXT, DOCX ou URL Web</p>
       </div>
 
       <!-- Liste des Documents Indexés -->
@@ -79,8 +79,8 @@
         <!-- Rempli dynamiquement par JS -->
       </div>
 
-      <div class="pt-4 border-t border-slate-800/80 text-[11px] text-slate-500 flex items-center justify-between">
-        <span>Bucket : <code class="text-slate-400">gs://...-rag-docs</code></span>
+      <div class="pt-4 border-t border-slate-800/80 text-[11px] text-slate-300 flex items-center justify-between">
+        <span>Bucket : <code class="text-slate-200">gs://...-rag-docs</code></span>
         <i class="fa-solid fa-lock text-emerald-500" title="UBLA & Versioning activés"></i>
       </div>
     </aside>
@@ -285,7 +285,6 @@
           const formData = new FormData();
           formData.append('file', selectedFile);
           formData.append('title', selectedFile.name);
-          formData.append('source', 'gs://wh-ai-blueprint-a363-rag-docs/' + selectedFile.name);
 
           const res = await fetch('/api/documents/upload', {
             method: 'POST',

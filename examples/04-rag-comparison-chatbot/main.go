@@ -42,12 +42,13 @@ type ServerState struct {
 	projectID string
 	region    string
 	modelName string
+	ragBucket string
 }
 
 func main() {
 	projectID := os.Getenv("GCP_PROJECT")
 	if projectID == "" {
-		projectID = "wh-ai-blueprint-a363"
+		projectID = "my-gcp-ai-project-id"
 	}
 	region := os.Getenv("GCP_REGION")
 	if region == "" {
@@ -55,13 +56,18 @@ func main() {
 	}
 	modelName := os.Getenv("GEMINI_MODEL")
 	if modelName == "" {
-		modelName = "gemini-2.5-flash"
+		modelName = "gemini-3.8-flash"
+	}
+	ragBucket := strings.TrimPrefix(os.Getenv("RAG_BUCKET"), "gs://")
+	if ragBucket == "" {
+		ragBucket = projectID + "-rag-docs"
 	}
 
 	state := &ServerState{
 		projectID: projectID,
 		region:    region,
 		modelName: modelName,
+		ragBucket: ragBucket,
 		documents: []Document{
 			{
 				ID:        "doc-1",
@@ -159,7 +165,7 @@ func (s *ServerState) handleUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			content = string(fileBytes)
 			title = header.Filename
-			source = "gs://wh-ai-blueprint-a363-rag-docs/" + header.Filename
+			source = fmt.Sprintf("gs://%s/%s", s.ragBucket, header.Filename)
 		}
 
 		if customTitle := r.FormValue("title"); customTitle != "" {
@@ -194,7 +200,7 @@ func (s *ServerState) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if source == "" {
-		source = "gs://wh-ai-blueprint-a363-rag-docs/" + title
+		source = fmt.Sprintf("gs://%s/%s", s.ragBucket, title)
 	}
 
 	doc := Document{

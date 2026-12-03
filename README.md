@@ -87,7 +87,7 @@ Le blueprint est décomposé en 9 modules Terraform autonomes et composables :
 
 ## Profils d'Architecture Clés en Main (Réutilisabilité)
 
-Pour faciliter la réutilisation selon le contexte (démonstration rapide vs production souveraine), le fichier [`terraform.tfvars.example`](file:///usr/local/google/home/hoffmannw/gcp-ai-foundation-blueprint/terraform.tfvars.example) propose deux profils préconfigurés :
+Pour faciliter la réutilisation selon le contexte (démonstration rapide vs production souveraine), le fichier [`terraform.tfvars.example`](./terraform.tfvars.example) propose deux profils préconfigurés :
 
 | Profil | Cas d'usage cible | Configuration Compute & Sécurité | Temps & Coût |
 | :--- | :--- | :--- | :--- |

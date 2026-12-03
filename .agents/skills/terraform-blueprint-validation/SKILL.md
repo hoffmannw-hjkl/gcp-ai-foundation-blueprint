@@ -17,11 +17,11 @@ description: >-
 Always use the pre-built Terraform binary and filter verbose output with `-no-color`:
 
 ```bash
-TERRAFORM="/usr/local/google/home/hoffmannw/bin/terraform"
+TERRAFORM="${TERRAFORM:-$(command -v terraform || echo "$HOME/bin/terraform")}"
 ```
 
 ### Usage & Auth Recipe (Preventing 401/403 `USER_PROJECT_DENIED` Errors)
-On Cloudtop environments, the default Application Default Credentials (ADC) belong to `insecure-cloudtop-shared-user`, which triggers `403 Caller does not have required permission to use project wh-ai-blueprint-a363`.
+On Cloudtop environments, the default Application Default Credentials (ADC) belong to `insecure-cloudtop-shared-user`, which triggers `403 Caller does not have required permission to use project <YOUR_PROJECT_ID>`.
 **Always inject the active `gcloud` OAuth access token** when running `plan` or `apply`:
 
 ```bash

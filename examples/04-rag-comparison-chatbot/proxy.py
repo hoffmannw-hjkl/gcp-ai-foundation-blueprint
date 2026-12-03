@@ -4,15 +4,20 @@ import urllib.request
 import subprocess
 import os
 
-PORT = 8085
-TARGET = "https://rag-comparison-demo-4gwhjlgy7a-ew.a.run.app"
+PORT = int(os.environ.get("PROXY_PORT", "8085"))
+TARGET = os.environ.get("TARGET_URL", "").rstrip("/")
+GCLOUD_ACCOUNT = os.environ.get("GCLOUD_ACCOUNT", "")
+
+if not TARGET:
+    raise SystemExit("Erreur: definissez TARGET_URL (ex: https://<service>-<hash>-ew.a.run.app)")
 
 class ProxyHandler(http.server.BaseHTTPRequestHandler):
     def get_token(self):
         try:
-            return subprocess.check_output(
-                ["gcloud", "auth", "print-identity-token", "--account=william@hoffmannw.altostrat.com"]
-            ).decode().strip()
+            cmd = ["gcloud", "auth", "print-identity-token"]
+            if GCLOUD_ACCOUNT:
+                cmd.append(f"--account={GCLOUD_ACCOUNT}")
+            return subprocess.check_output(cmd).decode().strip()
         except Exception:
             return ""
 

@@ -183,7 +183,7 @@ spec:
 
 ### Étape 2.5 : Enregistrement DNS & Certificat SSL Managé Google
 
-Pour exposer votre application via un nom de domaine propre (ex: `mon-app.hoffmannw.demo.altostrat.com`) avec terminaison TLS/HTTPS automatique :
+Pour exposer votre application via un nom de domaine propre (ex: `mon-app.votre-domaine.demo.altostrat.com`) avec terminaison TLS/HTTPS automatique :
 
 #### A. Création du Record DNS (Cloud DNS)
 Créez un enregistrement DNS de type `A` pointant vers l'IP statique globale externe (`external_ip`) générée par Terraform :
@@ -330,9 +330,9 @@ client = genai.Client(
 )
 
 def ask_gemini(prompt: str) -> str:
-    """Interroge Gemini 2.5/3.6 sur Vertex AI."""
+    """Interroge Gemini 3.8 Flash sur Vertex AI."""
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.8-flash",
         contents=prompt
     )
     return response.text
