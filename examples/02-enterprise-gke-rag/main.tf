@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -52,10 +52,21 @@ module "waf" {
   policy_name                = "${local.name_prefix}-waf"
   enable_adaptive_protection = true
   enable_owasp_rules         = true
+  enforce_sqli_xss           = true
   enable_rate_limiting       = true
   create_external_ip         = true
   domain_name                = var.domain_name
   admin_email                = var.admin_email
+}
+
+module "security_kms" {
+  count  = var.enable_kms ? 1 : 0
+  source = "../../modules/security-kms"
+
+  project_id   = var.project_id
+  region       = var.region
+  keyring_name = "${local.name_prefix}-keyring"
+  key_name     = "${local.name_prefix}-cmek"
 }
 
 module "data_ai" {
@@ -66,6 +77,7 @@ module "data_ai" {
   dataset_id            = "${replace(local.name_prefix, "-", "_")}_lakehouse"
   dataset_friendly_name = "Enterprise RAG Lakehouse (${local.name_prefix})"
   random_suffix         = random_string.suffix.result
+  kms_key_name          = var.enable_kms ? module.security_kms[0].crypto_key_id : ""
 }
 
 module "gke" {
@@ -102,4 +114,31 @@ module "observability" {
   create_log_dataset = true
   log_dataset_name   = "${replace(local.name_prefix, "-", "_")}_logs"
   enable_dashboard   = true
+}
+
+module "artifact_registry" {
+  source = "../../modules/artifact-registry"
+
+  project_id    = var.project_id
+  region        = var.region
+  repository_id = "${local.name_prefix}-docker"
+  reader_members = {
+    gke = "serviceAccount:${module.gke.workload_service_account_email}"
+  }
+}
+
+module "ai_governance" {
+  count  = var.enable_ai_governance ? 1 : 0
+  source = "../../modules/ai-governance"
+
+  project_id              = var.project_id
+  region                  = var.region
+  model_armor_template_id = "${local.name_prefix}-guardrail"
+  secret_id               = "${local.name_prefix}-app-config"
+  secret_accessor_members = {
+    gke = "serviceAccount:${module.gke.workload_service_account_email}"
+  }
+  enable_vpc_sc         = var.enable_vpc_sc
+  access_policy_id      = var.access_policy_id
+  vpc_sc_perimeter_name = "${replace(local.name_prefix, "-", "_")}_perimeter"
 }

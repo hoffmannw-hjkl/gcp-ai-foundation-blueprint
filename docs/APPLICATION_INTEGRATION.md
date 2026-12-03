@@ -21,7 +21,7 @@ flowchart LR
         Pod -.-> KSA
     end
     
-    KSA ==>|Workload Identity\n(Zéro clé JSON)| GCP_Services["Services Google Cloud\n- Vertex AI (Gemini 2.5/3.6)\n- BigQuery Lakehouse\n- Buckets GCS RAG & Artifacts"]
+    KSA ==>|Workload Identity\n(Zéro clé JSON)| GCP_Services["Services Google Cloud\n- Vertex AI (Gemini 4 / 3.8 Flash, gemini-embedding-2)\n- BigQuery Lakehouse (CMEK 90j)\n- Buckets GCS RAG & Artifacts"]
     
     Ingress["External HTTPS Ingress\n(IP Statique + SSL Managé)"] -->|Cloud Armor WAF| Pod
 ```
@@ -49,6 +49,8 @@ ARTIFACTS_BUCKET=$(terraform output -raw artifacts_bucket_name)
 BQ_DATASET=$(terraform output -raw lakehouse_dataset_id)
 WAF_POLICY=$(terraform output -raw waf_policy_name)
 GLOBAL_IP_NAME=$(terraform output -raw external_ip_name)
+AR_REPO_URL=$(terraform output -raw artifact_registry_repository_url)
+MODEL_ARMOR_TEMPLATE=$(terraform output -raw model_armor_template_name)
 ```
 
 
