@@ -14,7 +14,7 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
   - Établit une liaison cryptographique sécurisée entre le compte de service Kubernetes (KSA) et le compte de service Google (GSA).
   - Élimine le besoin de clés JSON statiques téléchargées.
 - **Rôles IAM Moindre Privilège** :
-  - `roles/aiplatform.user` : Permet l'inférence via Vertex AI (Gemini 2.5/3.6, Embeddings, Model Garden).
+  - `roles/aiplatform.user` : Permet l'inférence via Vertex AI (Gemini 4 / 3.8 Flash, `gemini-embedding-2`, Model Garden).
   - `roles/bigquery.dataEditor` et `roles/bigquery.jobUser` : Permet de requêter et d'écrire dans le Lakehouse BigQuery (recherche vectorielle).
   - `roles/storage.objectViewer` : Permet de charger des documents de référence pour le RAG.
   - `roles/logging.logWriter` et `roles/monitoring.metricWriter` : Observabilité native.

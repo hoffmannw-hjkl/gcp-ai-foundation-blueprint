@@ -1,11 +1,16 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
+}
+
+locals {
+  use_cmek             = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+  effective_dataset_id = var.create_log_dataset ? try(google_bigquery_dataset.logs[0].dataset_id, "") : var.existing_bigquery_dataset_id
 }
 
 # ------------------------------------------------------------------------------
@@ -21,13 +26,16 @@ resource "google_bigquery_dataset" "logs" {
   default_table_expiration_ms = 7776000000 # 90 days log retention
   delete_contents_on_destroy  = var.force_destroy
 
+  dynamic "default_encryption_configuration" {
+    for_each = local.use_cmek ? [1] : []
+    content {
+      kms_key_name = var.kms_key_name
+    }
+  }
+
   labels = {
     tier = "observability"
   }
-}
-
-locals {
-  effective_dataset_id = var.create_log_dataset ? try(google_bigquery_dataset.logs[0].dataset_id, "") : var.existing_bigquery_dataset_id
 }
 
 # ------------------------------------------------------------------------------
@@ -49,7 +57,7 @@ resource "google_logging_project_sink" "bq_sink" {
 
 # Grant BigQuery Data Editor to the sink's service account strictly on the log dataset
 resource "google_bigquery_dataset_iam_member" "sink_writer" {
-  count      = var.enable_log_sink && local.effective_dataset_id != "" ? 1 : 0
+  count      = var.enable_log_sink && (var.create_log_dataset || var.existing_bigquery_dataset_id != "") ? 1 : 0
   project    = var.project_id
   dataset_id = local.effective_dataset_id
   role       = "roles/bigquery.dataEditor"
@@ -79,16 +87,23 @@ resource "google_monitoring_alert_policy" "high_error_rate" {
   conditions {
     display_name = "HTTP 5xx error rate > 5% over 5m"
     condition_threshold {
-      filter          = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\" metric.label.response_code_class=\"500\""
-      duration        = "300s"
-      comparison      = "COMPARISON_GT"
-      threshold_value = 5
+      filter             = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\" metric.label.response_code_class=\"500\""
+      denominator_filter = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\""
+      duration           = "300s"
+      comparison         = "COMPARISON_GT"
+      threshold_value    = 0.05
       trigger {
         count = 1
       }
       aggregations {
-        alignment_period   = "60s"
-        per_series_aligner = "ALIGN_RATE"
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_RATE"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+      denominator_aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_RATE"
+        cross_series_reducer = "REDUCE_SUM"
       }
     }
   }
@@ -115,6 +130,39 @@ resource "google_monitoring_alert_policy" "high_latency" {
       aggregations {
         alignment_period   = "60s"
         per_series_aligner = "ALIGN_PERCENTILE_95"
+      }
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email[0].id]
+}
+
+resource "google_monitoring_alert_policy" "cloudrun_high_error_rate" {
+  count        = var.alert_email_address != "" && var.enable_cloudrun_alerts ? 1 : 0
+  project      = var.project_id
+  display_name = "AI Foundation - Cloud Run High 5xx Error Rate Alert"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Cloud Run HTTP 5xx error rate > 5% over 5m"
+    condition_threshold {
+      filter             = "metric.type=\"run.googleapis.com/request_count\" resource.type=\"cloud_run_revision\" metric.label.response_code_class=\"5xx\""
+      denominator_filter = "metric.type=\"run.googleapis.com/request_count\" resource.type=\"cloud_run_revision\""
+      duration           = "300s"
+      comparison         = "COMPARISON_GT"
+      threshold_value    = 0.05
+      trigger {
+        count = 1
+      }
+      aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_RATE"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+      denominator_aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_RATE"
+        cross_series_reducer = "REDUCE_SUM"
       }
     }
   }
@@ -229,7 +277,7 @@ resource "google_monitoring_dashboard" "ai_dashboard" {
           }
         },
         {
-          title = "Cloud Run - Invocations & Container CPU"
+          title = "Cloud Run - Invocations (req/s)"
           xyChart = {
             dataSets = [
               {
@@ -245,6 +293,25 @@ resource "google_monitoring_dashboard" "ai_dashboard" {
             ]
             timeshiftDuration = "0s"
             yAxis             = { label = "Invocations / sec", scale = "LINEAR" }
+          }
+        },
+        {
+          title = "Cloud Run - Container CPU Utilization (P95)"
+          xyChart = {
+            dataSets = [
+              {
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter      = "metric.type=\"run.googleapis.com/container/cpu/utilizations\" resource.type=\"cloud_run_revision\" project=\"${var.project_id}\""
+                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_PERCENTILE_95" }
+                  }
+                }
+                plotType       = "LINE"
+                legendTemplate = "CPU P95 $${resource.label.service_name}"
+              }
+            ]
+            timeshiftDuration = "0s"
+            yAxis             = { label = "CPU Utilization", scale = "LINEAR" }
           }
         }
       ]

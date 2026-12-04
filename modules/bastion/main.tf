@@ -1,18 +1,18 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
 }
 
 # ------------------------------------------------------------------------------
-# Debian 12 Base Image
+# Debian 13 Base Image
 # ------------------------------------------------------------------------------
-data "google_compute_image" "debian_12" {
-  family  = "debian-12"
+data "google_compute_image" "debian_13" {
+  family  = "debian-13"
   project = "debian-cloud"
 }
 
@@ -41,17 +41,9 @@ resource "google_project_iam_member" "metric_writer" {
   member  = "serviceAccount:${google_service_account.bastion_sa.email}"
 }
 
-resource "google_project_iam_member" "container_developer" {
-  project = var.project_id
-  role    = "roles/container.developer"
-  member  = "serviceAccount:${google_service_account.bastion_sa.email}"
-}
-
-resource "google_project_iam_member" "aiplatform_user" {
-  project = var.project_id
-  role    = "roles/aiplatform.user"
-  member  = "serviceAccount:${google_service_account.bastion_sa.email}"
-}
+# Note: Do NOT grant roles/container.developer (or any GKE admin/workload role) to
+# bastion_sa. Human operators authenticate to GKE with their own IAM identities via
+# OS Login / gcloud auth login so audit attribution and least privilege are preserved.
 
 # ------------------------------------------------------------------------------
 # Private Bastion VM (Argolis Compliant: Zero External IP, OS Login Enforced)
@@ -67,7 +59,7 @@ resource "google_compute_instance" "bastion" {
 
   boot_disk {
     initialize_params {
-      image = data.google_compute_image.debian_12.self_link
+      image = data.google_compute_image.debian_13.self_link
       size  = 30
       type  = "pd-standard"
     }
@@ -94,12 +86,14 @@ resource "google_compute_instance" "bastion" {
 
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
-    apt-get install -y apt-transport-https ca-certificates curl gnupg jq tinyproxy git
+    apt-get install -y apt-transport-https ca-certificates curl gnupg jq git
 
-    # Configure Tinyproxy if enabled
+    # Configure Tinyproxy strictly on loopback (IAP tunnel forwarding only) if enabled
     if [ "${var.enable_tinyproxy}" = "true" ]; then
+      apt-get install -y tinyproxy
       sed -i 's/^Allow /#Allow /g' /etc/tinyproxy/tinyproxy.conf
-      echo "Allow 10.0.0.0/8" >> /etc/tinyproxy/tinyproxy.conf
+      sed -i 's/^#Listen .*/Listen 127.0.0.1/' /etc/tinyproxy/tinyproxy.conf
+      grep -q '^Listen 127\.0\.0\.1' /etc/tinyproxy/tinyproxy.conf || echo "Listen 127.0.0.1" >> /etc/tinyproxy/tinyproxy.conf
       echo "Allow 127.0.0.1" >> /etc/tinyproxy/tinyproxy.conf
       systemctl restart tinyproxy
       systemctl enable tinyproxy
@@ -109,11 +103,14 @@ resource "google_compute_instance" "bastion" {
     curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg --yes
     echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" > /etc/apt/sources.list.d/google-cloud-sdk.list
     apt-get update
-    apt-get install -y google-cloud-cli-gke-gcloud-auth-plugin kubectl || true
+    apt-get install -y google-cloud-cli-gke-gcloud-auth-plugin kubectl
   EOT
 
   service_account {
-    email  = google_service_account.bastion_sa.email
-    scopes = ["cloud-platform"]
+    email = google_service_account.bastion_sa.email
+    scopes = [
+      "https://www.googleapis.com/auth/logging.write",
+      "https://www.googleapis.com/auth/monitoring.write",
+    ]
   }
 }

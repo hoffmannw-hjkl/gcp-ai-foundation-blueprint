@@ -9,8 +9,8 @@ metadata:
     kubernetes.io/ingress.global-static-ip-name: "ai-demo-xxxx-global-ip"
     # Attachement du certificat SSL géré automatiquement par Google Cloud
     networking.gke.io/managed-certificates: "sample-ai-managed-cert"
-    # Activer HTTP le temps de la propagation DNS et validation du certificat TLS
-    kubernetes.io/ingress.allow-http: "true"
+    # HTTPS strict (désactive le trafic HTTP en clair) ; associer un FrontendConfig si redirection 301 souhaitée
+    kubernetes.io/ingress.allow-http: "false"
 spec:
   rules:
   - host: "sample-ai.votre-domaine.demo.altostrat.com"

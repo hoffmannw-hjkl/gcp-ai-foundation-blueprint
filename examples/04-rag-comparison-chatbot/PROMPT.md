@@ -10,7 +10,7 @@ L'application est conçue pour être déployée en quelques minutes sur le **GCP
 
 - **Backend** : **Go** (binaire statique haute performance, démarrage instantané sur Cloud Run, zéro dépendance lourde, < 25 Mo).
 - **APIs Google Cloud** :
-  - **Vertex AI Gemini** (`gemini-2.5-flash` / `gemini-3.6-flash`) pour la synthèse groundée et le streaming.
+  - **Vertex AI Gemini** (`gemini-3.8-flash`) pour la synthèse groundée et le streaming.
   - **Vertex AI Discovery Engine / Agent Builder** (Data Store) ou **Cloud Storage + Search API** pour l'ingestion documentaire et la recherche vectorielle/sémantique.
 - **Protocole Streaming** : **Server-Sent Events (SSE)** (`text/event-stream`) pour retransmettre en direct :
   1. `event: status` (indication des étapes : recherche, analyse des extraits, synthèse).

@@ -27,32 +27,47 @@ labels = {
 
 # === PROFIL A : Démo Légère & Serverless (Cloud Run + Data/AI — Recommandé pour Démos) ===
 # Déploiement rapide (~2 min), coût quasi nul au repos (scale-to-zero), Direct VPC Egress.
-enable_gke           = false
-enable_cloudrun      = true
-enable_bastion       = false
-enable_waf           = false
-enable_observability = true
-enable_backup_dr     = false
-deletion_protection  = false
-force_destroy        = true
+enable_gke               = false
+enable_cloudrun          = true
+enable_bastion           = false
+enable_waf               = false
+waf_enforce_sqli_xss     = false
+enable_observability     = true
+enable_backup_dr         = false
+enable_artifact_registry = true
+enable_kms               = false
+enable_ai_governance     = false
+enable_vpc_sc            = false
+deletion_protection      = false
+force_destroy            = true
 
-# === PROFIL B : Production Enterprise Souveraine (Décommentez pour activer GKE + WAF + WORM) ===
-# enable_gke           = true
-# enable_cloudrun      = false
-# enable_bastion       = true
-# enable_waf           = true
-# enable_observability = true
-# enable_backup_dr     = true
-# deletion_protection  = true
-# force_destroy        = false
+# === PROFIL B : Production Enterprise Souveraine (Décommentez pour GKE + WAF + CMEK + Model Armor + WORM) ===
+# enable_gke                  = true
+# enable_cloudrun             = false
+# enable_bastion              = true
+# enable_waf                  = true
+# waf_enforce_sqli_xss        = true
+# enable_observability        = true
+# enable_backup_dr                = true
+# gke_backup_delete_lock_days     = 7
+# gke_backup_retention_locked     = true
+# backup_vault_access_restriction = "WITHIN_PROJECT" # ou "WITHIN_ORGANIZATION"
+# backup_vault_effective_time     = "2026-12-31T00:00:00Z" # verrouillage WORM irrévocable en production
+# enable_artifact_registry    = true
+# enable_kms                  = true
+# enable_ai_governance        = true
+# enable_vpc_sc               = false # Passer à true avec access_policy_id renseigné (droits Org Admin)
+# deletion_protection         = true
+# force_destroy               = false
 
 # ------------------------------------------------------------------------------
-# 3. Sécurité, WAF & Chiffrement Souverain (Optionnel)
+# 3. Sécurité, WAF, CMEK & Gouvernance Souveraine (Optionnel)
 # ------------------------------------------------------------------------------
-domain_name           = ""                          # ex: "demo.altostrat.com" (laisser vide si pas de domaine)
+domain_name           = ""                         # ex: "demo.altostrat.com" (laisser vide si pas de domaine)
 admin_email           = "user@example.com"         # Administrateur pour l'accès Zero-Trust IAP
 excluded_upload_paths = ["/api/documents/upload"]  # Chemins exclus de l'inspection OWASP body (upload PDF)
-kms_key_name          = ""                          # Clé Cloud KMS (CMEK) optionnelle pour BigQuery et GCS
+kms_key_name          = ""                         # Clé Cloud KMS (CMEK) existante optionnelle (sinon créée si enable_kms = true)
+access_policy_id      = ""                         # ID numérique Access Context Manager pour VPC-SC (laisser vide en sandbox Argolis)
 
 # ------------------------------------------------------------------------------
 # 4. Observabilité, Alerting SRE & FinOps (Optionnel)

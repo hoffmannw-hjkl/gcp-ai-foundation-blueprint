@@ -1,9 +1,9 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -27,7 +27,8 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  name_prefix = "${var.resource_prefix}-${random_string.suffix.result}"
+  name_prefix            = "${var.resource_prefix}-${random_string.suffix.result}"
+  effective_kms_key_name = var.enable_kms ? module.security_kms[0].crypto_key_id : ""
 }
 
 module "networking" {
@@ -52,10 +53,23 @@ module "waf" {
   policy_name                = "${local.name_prefix}-waf"
   enable_adaptive_protection = true
   enable_owasp_rules         = true
+  enforce_sqli_xss           = true
   enable_rate_limiting       = true
   create_external_ip         = true
   domain_name                = var.domain_name
   admin_email                = var.admin_email
+}
+
+module "security_kms" {
+  count  = var.enable_kms ? 1 : 0
+  source = "../../modules/security-kms"
+
+  project_id                    = var.project_id
+  region                        = var.region
+  keyring_name                  = "${local.name_prefix}-keyring"
+  key_name                      = "${local.name_prefix}-cmek"
+  enable_artifact_registry_cmek = true
+  enable_secret_manager_cmek    = var.enable_ai_governance
 }
 
 module "data_ai" {
@@ -66,6 +80,8 @@ module "data_ai" {
   dataset_id            = "${replace(local.name_prefix, "-", "_")}_lakehouse"
   dataset_friendly_name = "Enterprise RAG Lakehouse (${local.name_prefix})"
   random_suffix         = random_string.suffix.result
+  enable_cmek           = var.enable_kms
+  kms_key_name          = local.effective_kms_key_name
 }
 
 module "gke" {
@@ -78,6 +94,12 @@ module "gke" {
   subnet_id                     = module.networking.subnet_id
   pods_secondary_range_name     = module.networking.pods_secondary_range_name
   services_secondary_range_name = module.networking.services_secondary_range_name
+  dataset_id                    = module.data_ai.dataset_id
+  rag_bucket_name               = module.data_ai.rag_bucket_name
+  artifacts_bucket_name         = module.data_ai.artifacts_bucket_name
+  enable_dataset_iam            = true
+  enable_rag_bucket_iam         = true
+  enable_artifacts_bucket_iam   = true
   deletion_protection           = false
 }
 
@@ -98,5 +120,40 @@ module "observability" {
   sink_name          = "${local.name_prefix}-sink"
   create_log_dataset = true
   log_dataset_name   = "${replace(local.name_prefix, "-", "_")}_logs"
+  enable_cmek        = var.enable_kms
+  kms_key_name       = local.effective_kms_key_name
   enable_dashboard   = true
+}
+
+module "artifact_registry" {
+  source = "../../modules/artifact-registry"
+
+  project_id    = var.project_id
+  region        = var.region
+  repository_id = "${local.name_prefix}-docker"
+  kms_key_name  = local.effective_kms_key_name
+  reader_members = {
+    gke = "serviceAccount:${module.gke.workload_service_account_email}"
+  }
+}
+
+module "ai_governance" {
+  count  = var.enable_ai_governance ? 1 : 0
+  source = "../../modules/ai-governance"
+
+  project_id              = var.project_id
+  region                  = var.region
+  model_armor_template_id = "${local.name_prefix}-guardrail"
+  secret_id               = "${local.name_prefix}-app-config"
+  enable_cmek             = var.enable_kms
+  kms_key_name            = local.effective_kms_key_name
+  secret_accessor_members = {
+    gke = "serviceAccount:${module.gke.workload_service_account_email}"
+  }
+  model_armor_user_members = {
+    gke = "serviceAccount:${module.gke.workload_service_account_email}"
+  }
+  enable_vpc_sc         = var.enable_vpc_sc
+  access_policy_id      = var.access_policy_id
+  vpc_sc_perimeter_name = "${replace(local.name_prefix, "-", "_")}_perimeter"
 }

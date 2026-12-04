@@ -83,3 +83,9 @@ variable "kms_key_name" {
   default     = ""
 }
 
+variable "enable_cmek" {
+  description = "Explicitly toggle CMEK encryption blocks (avoids unknown-at-plan-time for_each errors when kms_key_name comes from a managed KMS module)."
+  type        = bool
+  default     = null
+}
+

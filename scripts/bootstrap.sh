@@ -38,6 +38,12 @@ gcloud services enable \
   billingbudgets.googleapis.com \
   backupdr.googleapis.com \
   gkebackup.googleapis.com \
+  artifactregistry.googleapis.com \
+  cloudkms.googleapis.com \
+  secretmanager.googleapis.com \
+  modelarmor.googleapis.com \
+  discoveryengine.googleapis.com \
+  accesscontextmanager.googleapis.com \
   cloudresourcemanager.googleapis.com \
   iam.googleapis.com \
   --project="$PROJECT_ID"
@@ -53,11 +59,25 @@ if ! gcloud storage buckets describe "gs://${STATE_BUCKET}" --project="$PROJECT_
     --project="$PROJECT_ID" \
     --location="$REGION" \
     --uniform-bucket-level-access \
+    --public-access-prevention \
     --default-storage-class=STANDARD
   
-  # Activer le versioning pour l'historique et la sécurité du state
+  # Activer le versioning et limiter la rétention des anciennes versions d'état
   gcloud storage buckets update "gs://${STATE_BUCKET}" --versioning
-  echo "✅ Bucket gs://${STATE_BUCKET} créé avec Uniform Bucket-Level Access et Versioning."
+  LIFECYCLE_FILE=$(mktemp)
+  trap 'rm -f "$LIFECYCLE_FILE"' EXIT
+  cat > "$LIFECYCLE_FILE" <<'EOF'
+{
+  "rule": [
+    {
+      "action": {"type": "Delete"},
+      "condition": {"numNewerVersions": 10, "isLive": false}
+    }
+  ]
+}
+EOF
+  gcloud storage buckets update "gs://${STATE_BUCKET}" --lifecycle-file="$LIFECYCLE_FILE"
+  echo "✅ Bucket gs://${STATE_BUCKET} créé avec UBLA, Public Access Prevention, Versioning et Lifecycle."
 else
   echo "ℹ️ Le bucket gs://${STATE_BUCKET} existe déjà."
 fi

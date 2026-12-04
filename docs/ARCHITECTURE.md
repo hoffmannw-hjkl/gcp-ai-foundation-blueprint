@@ -15,6 +15,9 @@ Dans les environnements de démonstration et d'avant-vente Google Cloud (Argolis
 | Administration & Sécurité Périmétrique | Accès administratif exclusivement via **Cloud IAP (Identity-Aware Proxy)** sur la plage `35.235.240.0/20` et activation obligatoire d'**OS Login**. | `networking`, `bastion` |
 | Private Google Access | Activé sur tous les sous-réseaux pour que les appels vers Vertex AI, BigQuery et Cloud Storage transitent par les VIPs privées Google. | `networking` |
 | Interconnexion de Services Managés | Réservation d'un bloc CIDR interne pour **Private Service Access (PSA)** via `servicenetworking.googleapis.com`. | `networking` |
+| Chiffrement Souverain (CMEK) | Provisionnement optionnel d'un trousseau **Cloud KMS** régional avec rotation automatique tous les 90 jours (`7776000s`) et IAM scopé pour GCS & BigQuery. | `security-kms`, `data-ai-foundation` |
+| Supply Chain Conteneurs | Dépôt **Artifact Registry** Docker régional avec politiques de nettoyage automatiques et `roles/artifactregistry.reader` scopé au dépôt. | `artifact-registry` |
+| Gouvernance IA & Anti-Exfiltration | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI), **Secret Manager** régional et périmètre **VPC Service Controls** optionnel (dry-run). | `ai-governance` |
 
 ---
 
@@ -135,9 +138,9 @@ flowchart TD
         Secrets["Kubernetes Secrets & ConfigMaps"]
         PVC["Persistent Volumes (CSI / Filestore)"]
         
-        GKE & Secrets & PVC -->|Backup for GKE\n(Plan quotidien 02h00 UTC)| GKEPlan["GKE Backup Plan\n(Rétention 30 jours)"]
+        GKE & Secrets & PVC -->|Backup for GKE\n(Plan quotidien 02h00 UTC)| GKEPlan["GKE Backup Plan\n(Rétention 30j + Delete Lock 7j)"]
         
-        Bastion["Bastion & Disques Compute"] -->|Snapshot Quotidien| VaultDaily["Vault Opérationnel Local\n- WORM Lock 7 jours"]
+        Bastion["Bastion Debian 13 & Disques Compute"] -->|Snapshot Quotidien| VaultDaily["Vault Opérationnel Local\n- WORM Lock 7 jours"]
     end
 
     subgraph Secondary_DR_Region ["Région de Repli DR (europe-west4)"]

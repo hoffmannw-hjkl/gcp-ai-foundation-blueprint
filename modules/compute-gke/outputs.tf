@@ -15,7 +15,7 @@ output "cluster_endpoint" {
 
 output "cluster_ca_certificate" {
   description = "The public CA certificate used by the GKE cluster master."
-  value       = google_container_cluster.cluster.master_auth[0].cluster_ca_certificate
+  value       = try(google_container_cluster.cluster.master_auth[0].cluster_ca_certificate, null)
   sensitive   = true
 }
 

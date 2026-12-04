@@ -8,9 +8,9 @@ This repository implements the **Google Cloud Elevate 2026 & EMEA SPARK** AI-Nat
 
 | Subagent Name | Role & Specialization | When to Invoke (`invoke_subagent`) |
 | :--- | :--- | :--- |
-| **[`secops-auditor`](.agents/agents/secops-auditor.md)** | **Senior Cloud Security & SaferGCP Auditor** | Before committing `.tf` changes: audits resource-scoped IAM bindings, Argolis zero-public-IP rules, Cloud Armor OWASP WAF rules, and CMEK encryption. |
-| **[`finops-advisor`](.agents/agents/finops-advisor.md)** | **Cloud FinOps & Architecture Profile Advisor** | When sizing deployments (`Serverless Demo` vs `Enterprise Production`), tuning GCS storage classes, or configuring Cloud Billing budget alerts. |
-| **[`dr-chaos-architect`](.agents/agents/dr-chaos-architect.md)** | **Resilience, Backup-DR & Multi-Region Architect** | When modifying `modules/backup-dr` or `modules/compute-gke`: verifies WORM Backup Vaults (`google-beta`), GKE Backup addon sync, and deletion protection. |
+| **[`secops-auditor`](.agents/agents/secops-auditor.md)** | **Senior Cloud Security & SaferGCP Auditor** | Before committing `.tf` changes: audits resource-scoped IAM bindings, Argolis zero-public-IP rules, Cloud Armor OWASP WAF rules (`waf_enforce_sqli_xss`), Cloud KMS CMEK (`modules/security-kms`), and AI Governance (`modules/ai-governance` Model Armor / Secret Manager / VPC-SC). |
+| **[`finops-advisor`](.agents/agents/finops-advisor.md)** | **Cloud FinOps & Architecture Profile Advisor** | When sizing deployments (`Profile A Serverless Demo` vs `Profile B Sovereign Enterprise`), tuning GCS storage classes, Artifact Registry cleanup policies (`modules/artifact-registry`), or configuring Cloud Billing budget alerts. |
+| **[`dr-chaos-architect`](.agents/agents/dr-chaos-architect.md)** | **Resilience, Backup-DR & Multi-Region Architect** | When modifying `modules/backup-dr` or `modules/compute-gke`: verifies WORM Backup Vaults (`google-beta`), `gke_backup_delete_lock_days`, GKE Backup addon sync, and deletion protection. |
 
 ---
 

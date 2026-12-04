@@ -39,6 +39,8 @@ Ce module fournit une protection périmétrique d'entreprise complète au niveau
 | `rate_limit_interval_sec` | Fenêtre d'évaluation en secondes | `number` | `60` | Non |
 | `rate_limit_ban_duration_sec` | Durée du bannissement temporaire en secondes | `number` | `300` | Non |
 | `preview_mode` | Mode journalisation seule sans blocage | `bool` | `false` | Non |
+| `enforce_sqli_xss` | Appliquer activement SQLi (2000) et XSS (2001) au lieu du mode preview (défaut `false` pour démos IAP, `true` en production Profil B) | `bool` | `false` | Non |
+| `excluded_upload_paths` | Préfixes d'URL exclus de l'inspection OWASP body (évite les faux positifs 403 sur les PDF) | `list(string)` | `["/api/documents/upload"]` | Non |
 | `allowed_ip_ranges` | Plages IP autorisées (Allowlist) | `list(string)` | `[]` | Non |
 | `denied_ip_ranges` | Plages IP explicitement bloquées (Blocklist) | `list(string)` | `[]` | Non |
 | `create_external_ip` | Réserver une IP globale externe statique | `bool` | `true` | Non |

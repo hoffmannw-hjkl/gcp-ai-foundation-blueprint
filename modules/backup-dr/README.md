@@ -25,8 +25,9 @@ module "backup_dr" {
   vault_prefix               = "ai-demo"
   daily_retention_days       = 7
   weekly_retention_weeks     = 4
-  enable_geo_vault           = true
-  enable_gke_workload_backup = true
-  gke_cluster_id             = module.gke[0].cluster_id
+  enable_geo_vault            = true
+  enable_gke_workload_backup  = true
+  gke_cluster_id              = module.gke[0].cluster_id
+  gke_backup_delete_lock_days = 7
 }
 ```

@@ -1,6 +1,6 @@
 # Module Bastion Host (`modules/bastion`)
 
-Ce module déploie une machine virtuelle d'administration privée (**Bastion / Jumpbox**) sous Debian 12, conçue pour opérer les clusters GKE privés et interroger les services internes sans jamais exposer d'adresse IP publique sur Internet (conformité stricte aux règles Argolis).
+Ce module déploie une machine virtuelle d'administration privée (**Bastion / Jumpbox**) sous Debian 13, conçue pour opérer les clusters GKE privés et interroger les services internes sans jamais exposer d'adresse IP publique sur Internet (conformité stricte aux règles Argolis).
 
 ## 🌟 Fonctionnalités
 

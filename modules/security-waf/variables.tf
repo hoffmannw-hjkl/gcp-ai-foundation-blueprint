@@ -51,6 +51,12 @@ variable "preview_mode" {
   default     = false
 }
 
+variable "enforce_sqli_xss" {
+  description = "Actively enforce OWASP SQLi (2000) and XSS (2001) rules instead of preview mode (default false for IAP demos, set true for Profile B production)."
+  type        = bool
+  default     = false
+}
+
 variable "allowed_ip_ranges" {
   description = "Optional list of CIDR ranges explicitly allowed to access frontends."
   type        = list(string)
@@ -94,8 +100,13 @@ variable "admin_email" {
 }
 
 variable "excluded_upload_paths" {
-  description = "List of URL path prefixes excluded from OWASP body inspection to prevent false positives on PDF/document uploads."
+  description = "List of exact POST URL paths excluded from OWASP XSS/Protocol-Attack body inspection to prevent false positives on binary PDF/document uploads."
   type        = list(string)
   default     = ["/api/documents/upload"]
+
+  validation {
+    condition     = alltrue([for p in var.excluded_upload_paths : can(regex("^/[a-zA-Z0-9/_-]+$", p))])
+    error_message = "Each excluded upload path must start with '/' and contain only alphanumeric characters, '/', '_', or '-'."
+  }
 }
 

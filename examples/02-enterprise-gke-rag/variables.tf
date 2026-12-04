@@ -32,3 +32,27 @@ variable "admin_email" {
   type        = string
   default     = ""
 }
+
+variable "enable_kms" {
+  description = "Provision managed Cloud KMS CMEK key (90-day automatic rotation) for GCS and BigQuery."
+  type        = bool
+  default     = true
+}
+
+variable "enable_ai_governance" {
+  description = "Provision Model Armor guardrails, Secret Manager regional secret, and Discovery Engine API."
+  type        = bool
+  default     = true
+}
+
+variable "enable_vpc_sc" {
+  description = "Enable optional VPC Service Controls perimeter (requires access_policy_id)."
+  type        = bool
+  default     = false
+}
+
+variable "access_policy_id" {
+  description = "Numeric Access Context Manager policy ID for VPC Service Controls."
+  type        = string
+  default     = ""
+}
