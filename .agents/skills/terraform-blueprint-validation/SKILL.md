@@ -35,7 +35,7 @@ GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token) $TERRAFORM plan -no-
 The following production gotchas were discovered through real failures and must always be enforced:
 
 1. **Cloud Billing Budget Perpetual Plan Diff (`modules/finops-budget`)**:
-   - *Gotcha*: Passing `projects = ["projects/${var.project_id}"]` causes GCP Billing API to normalize the string to the numeric project number (`projects/695831602877`), creating a perpetual `1 to change` diff on every `terraform plan`.
+   - *Gotcha*: Passing `projects = ["projects/${var.project_id}"]` causes GCP Billing API to normalize the string to the numeric project number (`projects/123456789012`), creating a perpetual `1 to change` diff on every `terraform plan`.
    - *Rule*: Always reference `projects/${data.google_project.project.number}` in `google_billing_budget`.
 2. **Cloud Armor WAF Blocking PDF Uploads (`modules/security-waf`)**:
    - *Gotcha*: Raw PDF binary streams trip OWASP CRS `xss-v33-stable` and `protocolattack-v33-stable` body inspection rules with HTTP `403 body_denied_by_security_policy`.
@@ -71,7 +71,7 @@ Run the bundled verification script (or execute the steps sequentially):
 ## 4. Reviewer Assessment Checklist (Slide 15)
 
 Before approving any CL or PR on `gcp-ai-foundation-blueprint`, verify:
-- [ ] Every variable in `variables.tf` has both `type` and `description` (`go/terraform-style`).
+- [ ] Every variable in `variables.tf` has both `type` and `description` (Google Cloud Terraform style guide).
 - [ ] Data-plane IAM bindings use resource-scoped resources (`google_storage_bucket_iam_member`, `google_bigquery_dataset_iam_member`, `google_iap_web_iam_member`) rather than `google_project_iam_member`.
 - [ ] All `google_storage_bucket` resources enforce `public_access_prevention = "enforced"` and `uniform_bucket_level_access = true`.
 - [ ] `README.md`, `README-EN.md`, and `terraform.tfvars.example` reflect any added or modified variables/outputs.

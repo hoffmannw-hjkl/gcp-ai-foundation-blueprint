@@ -33,7 +33,7 @@ fi
 
 if ! git remote | grep -q "^gtm$"; then
   echo "ℹ️ Le remote 'gtm' n'est pas encore configuré."
-  echo "   Dès validation de la demande go/gtm-github-request, configurez-le avec :"
+  echo "   Configurez-le vers le dépôt officiel avec :"
   echo "   git remote add gtm https://github.com/$TARGET_REPO.git"
   exit 0
 fi

@@ -7,15 +7,35 @@ if [ ! -x "$TERRAFORM" ]; then
   exit 1
 fi
 
-echo "🔍 [1/3] Formatting & Static Validation..."
+echo "🔍 [1/4] Formatting & Static Validation (Root + Modules + Examples)..."
 "$TERRAFORM" fmt -check -recursive
 if [ ! -d ".terraform" ]; then
   "$TERRAFORM" init -backend=false -input=false >/dev/null
 fi
 "$TERRAFORM" validate
+
+PLUGIN_DIR="$(pwd)/.terraform/providers"
+for dir in modules/*/ examples/*/; do
+  if ls "${dir}"*.tf >/dev/null 2>&1; then
+    echo "   Validating ${dir}..."
+    TMP_DIR=$(mktemp -d)
+    mkdir -p "${TMP_DIR}/repo"
+    cp -r modules examples "${TMP_DIR}/repo/"
+    (
+      cd "${TMP_DIR}/repo/${dir}"
+      if [ -d "$PLUGIN_DIR" ]; then
+        "$TERRAFORM" init -backend=false -input=false -plugin-dir="$PLUGIN_DIR" >/dev/null
+      else
+        "$TERRAFORM" init -backend=false -input=false >/dev/null
+      fi
+      "$TERRAFORM" validate >/dev/null
+    )
+    rm -rf "$TMP_DIR"
+  fi
+done
 echo "✅ Static validation passed."
 
-echo "🔍 [2/3] Static Security & Hygiene Audit (IAM, GCS, WORM, GTM links)..."
+echo "🔍 [2/4] Static Security & Hygiene Audit (IAM, GCS, WORM, CMEK, GTM links)..."
 if grep -rnE 'allow_unauthenticated\s*=\s*true' examples/ modules/ >/dev/null 2>&1; then
   echo "❌ Public unauthenticated Cloud Run exposure detected in examples/ or modules/"
   exit 1
@@ -28,14 +48,26 @@ if ! grep -q 'public_access_prevention\s*=\s*"enforced"' modules/data-ai-foundat
   echo "❌ Missing GCS public_access_prevention = enforced in modules/data-ai-foundation/main.tf"
   exit 1
 fi
-if grep -rn 'file:///' README.md README-EN.md docs/ >/dev/null 2>&1; then
-  echo "❌ Workstation file:/// link detected in Markdown documentation"
+if ! grep -q -- '--public-access-prevention' scripts/bootstrap.sh; then
+  echo "❌ Missing --public-access-prevention on tfstate bucket in scripts/bootstrap.sh"
+  exit 1
+fi
+if grep -rnE 'file:///|/google/src/|corp\.google\.com|695831602877' README.md README-EN.md docs/ .agents/ scripts/ GEMINI.md AGENTS.md 2>/dev/null | grep -v 'scripts/verify.sh' >/dev/null 2>&1; then
+  echo "❌ Internal Google link, workstation path, or raw project number detected in GTM documentation"
   exit 1
 fi
 echo "✅ Security & hygiene audit passed."
 
+if [ -d "tests" ] && ls tests/*.tftest.hcl >/dev/null 2>&1; then
+  echo "🔍 [3/4] Running Mocked Terraform Unit Tests..."
+  "$TERRAFORM" test -no-color
+  echo "✅ Terraform unit tests passed."
+else
+  echo "ℹ️ [3/4] No tests/*.tftest.hcl found (skipped)."
+fi
+
 if [ "${SKIP_LIVE_PLAN:-0}" != "1" ] && command -v gcloud >/dev/null 2>&1 && [ -f "terraform.tfstate" ]; then
-  echo "🔍 [3/3] Checking live GCP infrastructure drift..."
+  echo "🔍 [4/4] Checking live GCP infrastructure drift..."
   TOKEN=$(gcloud auth print-access-token 2>/dev/null || true)
   if [ -n "$TOKEN" ]; then
     GOOGLE_OAUTH_ACCESS_TOKEN="$TOKEN" "$TERRAFORM" plan -no-color | tail -n 10
@@ -43,6 +75,6 @@ if [ "${SKIP_LIVE_PLAN:-0}" != "1" ] && command -v gcloud >/dev/null 2>&1 && [ -
     echo "ℹ️ Skipping live drift check (no active gcloud token)."
   fi
 else
-  echo "ℹ️ [3/3] Live drift check skipped."
+  echo "ℹ️ [4/4] Live drift check skipped."
 fi
 echo "✅ All checks passed."

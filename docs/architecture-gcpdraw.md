@@ -2,7 +2,7 @@
 
 Ce document centralise les **schémas d'architecture as-code** de **GCP AI Foundation Blueprint — Landing Zone & M1L1 Agentic Harness** selon deux standards complémentaires :
 1. **Dendrite v3.3 (Executive Standard 16:9 — Bento Matrix)** : Schéma haute-densité validé sans collision géométrique, exportable en **SVG interactif** et **Draw.io / Lucidchart (`.drawio`)**.
-2. **GCP Draw (`go/gcpdraw`)** : Spécification déclarative rapide pour l'outil interne Google Cloud Draw.
+2. **GCP Draw DSL** : Spécification déclarative rapide importable dans les outils de schématisation Google Cloud.
 
 ---
 
@@ -26,9 +26,9 @@ Ce document centralise les **schémas d'architecture as-code** de **GCP AI Found
 
 > **Sous-titre exécutif** : *12 Modules Terraform Production-Ready, Cloud Armor WAF, Direct VPC Egress, GKE Autopilot, Artifact Registry, Cloud KMS CMEK, Model Armor, Secret Manager, VPC-SC & Backup DR*
 
-Pour re-compiler ce schéma en local ou vérifier les contraintes géométriques (0 overlap, 0 clipping) :
+Pour re-compiler ou inspecter ce schéma en local (0 overlap, 0 clipping), utilisez votre binaire de rendu Dendrite v3.3 sur le fichier source :
 ```bash
-node /google/src/files/head/depot/google3/cloud/professional_services/agents/skills/dendrite/scripts/render_dendrite.mjs \
+node <DENDRITE_RENDER_SCRIPT> \
   --input docs/diagrams/foundation_blueprint_v3.dendrite --inspect
 ```
 
@@ -227,10 +227,10 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
 ---
 
-## 2. Spécification GCP Draw (`go/gcpdraw`)
+## 2. Spécification GCP Draw DSL
 
 ### 📋 Instructions d'utilisation
-1. Rendez-vous sur l'outil officiel Google Cloud : **[GCP Draw (go/gcpdraw)](https://gcpdraw.corp.google.com)**.
+1. Ouvrez l'outil **Google Cloud Architecture Diagramming Tool** (ou importez `docs/diagrams/foundation_blueprint_v3.drawio` dans Draw.io / Diagrams.net).
 2. Cliquez sur **Import / Code**.
 3. Copiez-collez l'intégralité du bloc ci-dessous pour visualiser, éditer et exporter le schéma.
 

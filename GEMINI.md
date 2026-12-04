@@ -6,8 +6,8 @@ Ce socle est agnostique du code applicatif et respecte les meilleures pratiques 
 
 ## Règle de Synchronisation Git & Pull Requests (GTM)
 
-- **Dépôt personnel (`github`)** : `https://github.com/hoffmannw-hjkl/gcp-ai-foundation-blueprint` (push direct sur `main`).
-- **Dépôt officiel (`gtm`)** : `https://github.com/cloud-gtm/gcp-ai-foundation-blueprint` (dès que le dépôt est créé via go/gtm-github-request). Les modifications sur `gtm` doivent impérativement passer par une Pull Request.
+- **Dépôt personnel (`github`)** : fork GitHub personnel du contributeur (push direct sur `main` ou branche de travail).
+- **Dépôt officiel (`gtm`)** : `https://github.com/cloud-gtm/gcp-ai-foundation-blueprint`. Les modifications sur `gtm` doivent impérativement passer par une Pull Request.
 - **Cadence des PRs** :
   - Commits réguliers et atomiques pour chaque étape logique.
   - Tous les ~5 commits (ou lors de la finalisation d'un module/étape importante), exécuter le script `./scripts/sync-gtm.sh` (ou `./scripts/sync-gtm.sh --force`).

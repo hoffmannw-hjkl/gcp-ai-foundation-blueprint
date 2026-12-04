@@ -2,9 +2,9 @@ name: Terraform Lint & Validation
 
 on:
   push:
-    branches: [ main, sync/** ]
+    branches: [ main, post-elevate, sync/** ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, post-elevate ]
 
 permissions:
   contents: read
@@ -49,6 +49,9 @@ jobs:
               (cd "$dir" && terraform init -backend=false && terraform validate)
             fi
           done
+
+      - name: Run Mocked Terraform Unit Tests
+        run: terraform test -no-color
 
       - name: Static Security & GTM Hygiene Gate
         run: SKIP_LIVE_PLAN=1 ./.agents/skills/terraform-blueprint-validation/scripts/verify.sh

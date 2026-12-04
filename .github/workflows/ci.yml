@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, post-elevate, "sync/**" ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, post-elevate ]
 
 permissions:
   contents: read

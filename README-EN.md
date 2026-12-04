@@ -10,7 +10,7 @@
 # GCP AI Foundation Blueprint
 
 [![Terraform Version](https://img.shields.io/badge/Terraform-1.9+-623CE4?style=flat&logo=terraform)](https://www.terraform.io/)
-[![Google Cloud Provider](https://img.shields.io/badge/Google_Cloud_Provider-5.0+-4285F4?style=flat&logo=google-cloud)](https://registry.terraform.io/providers/hashicorp/google/latest)
+[![Google Cloud Provider](https://img.shields.io/badge/Google_Cloud_Provider-6.0+-4285F4?style=flat&logo=google-cloud)](https://registry.terraform.io/providers/hashicorp/google/latest)
 [![Security Standard](https://img.shields.io/badge/Security-Argolis_%7C_Zero_Trust-green)](docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -79,12 +79,12 @@ The blueprint consists of 12 decoupled, composable Terraform modules:
 | **Compute Cloud Run** | `modules/compute-cloudrun` | Serverless Cloud Run v2 service with Direct VPC Egress, 0-to-5 autoscaling, `no-cpu-throttling`, 300s timeout, and dedicated Service Account. |
 | **Data & AI Foundation** | `modules/data-ai-foundation` | Vertex AI and BigQuery API enablement, BigQuery Lakehouse dataset, Cloud Storage RAG bucket (`versioning`, `UBLA`, CMEK), and model artifacts bucket. |
 | **Bastion Host** | `modules/bastion` | **Debian 13** Compute Engine VM with zero external IPs, accessible exclusively via IAP tunnel, pre-configured with `kubectl`, `gke-gcloud-auth-plugin`, `tinyproxy`, and OS Login. |
-| **SRE Observability** | `modules/observability` | Cloud Logging sink with polymorphic schema exclusion filter (preventing `table_invalid_schema` errors), partitioned BigQuery dataset, 5xx alert ratio, and Cloud Monitoring dashboard. |
+| **SRE Observability** | `modules/observability` | Cloud Logging sink with polymorphic schema exclusion filter (preventing `table_invalid_schema` errors), partitioned BigQuery dataset (optional CMEK), 5xx alert ratios (HTTPS LB & Cloud Run), and Cloud Monitoring dashboard. |
 | **FinOps Budget** | `modules/finops-budget` | Cloud Billing budget alert with thresholds at 50%, 75%, 90%, 100% actual, and 100% forecasted spend, with direct email notifications. |
 | **Backup & DR** | `modules/backup-dr` | Immutable WORM vaults for operational and geo-redundant retention, and Backup for GKE integration with configurable `gke_backup_delete_lock_days`. |
-| **Artifact Registry** | `modules/artifact-registry` | Regional Docker repository with automated FinOps `cleanup_policies`, optional CMEK encryption, and resource-scoped `roles/artifactregistry.reader` for GKE & Cloud Run SAs. |
-| **Security KMS (CMEK)** | `modules/security-kms` | Regional Cloud KMS KeyRing + symmetric CryptoKey with 90-day automatic rotation (`7776000s`) and encrypter/decrypter IAM bindings for GCS & BigQuery service agents. |
-| **AI Governance** | `modules/ai-governance` | **Model Armor** LLM guardrail template (Prompt Injection, Jailbreak, SDP, RAI, Malicious URI), regional **Secret Manager** secret, **Discovery Engine** API enablement, and optional **VPC Service Controls** dry-run perimeter. |
+| **Artifact Registry** | `modules/artifact-registry` | Regional Docker repository with automated FinOps `cleanup_policies`, CMEK encryption wired via `effective_kms_key_name`, and resource-scoped `roles/artifactregistry.reader` for GKE & Cloud Run SAs. |
+| **Security KMS (CMEK)** | `modules/security-kms` | Regional Cloud KMS KeyRing + symmetric CryptoKey with 90-day automatic rotation (`7776000s`) and encrypter/decrypter IAM bindings for GCS, BigQuery, Artifact Registry & Secret Manager service agents. |
+| **AI Governance** | `modules/ai-governance` | **Model Armor** LLM guardrail template (Prompt Injection, Jailbreak, SDP, RAI, Malicious URI + `roles/modelarmor.user`), regional **Secret Manager** secret (CMEK), **Discovery Engine** API enablement, and optional **VPC Service Controls** perimeter (dry-run + `vpc_sc_access_levels`). |
 
 ---
 

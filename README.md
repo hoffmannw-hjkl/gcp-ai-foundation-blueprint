@@ -10,7 +10,7 @@
 # GCP AI Foundation Blueprint
 
 [![Terraform Version](https://img.shields.io/badge/Terraform-1.9+-623CE4?style=flat&logo=terraform)](https://www.terraform.io/)
-[![Google Cloud Provider](https://img.shields.io/badge/Google_Cloud_Provider-5.0+-4285F4?style=flat&logo=google-cloud)](https://registry.terraform.io/providers/hashicorp/google/latest)
+[![Google Cloud Provider](https://img.shields.io/badge/Google_Cloud_Provider-6.0+-4285F4?style=flat&logo=google-cloud)](https://registry.terraform.io/providers/hashicorp/google/latest)
 [![Security Standard](https://img.shields.io/badge/Security-Argolis_%7C_Zero_Trust-green)](docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -79,12 +79,12 @@ Le blueprint est décomposé en 12 modules Terraform autonomes et composables :
 | **Compute Cloud Run** | `modules/compute-cloudrun` | Service Cloud Run v2 serverless avec Direct VPC Egress, auto-scaling de 0 à 5 instances, `no-cpu-throttling`, timeout de 300s et Service Account dédié. |
 | **Data & AI Foundation** | `modules/data-ai-foundation` | Activation des APIs Vertex AI et BigQuery, dataset BigQuery Lakehouse, bucket GCS RAG documents (`versioning`, `UBLA`, CMEK) et bucket d'artefacts. |
 | **Bastion Host** | `modules/bastion` | Instance Compute Engine **Debian 13** sans IP publique, connectable exclusivement par tunnel IAP, avec `kubectl`, `gke-gcloud-auth-plugin`, `tinyproxy` et `OS Login`. |
-| **Observabilité SRE** | `modules/observability` | Sink Cloud Logging avec filtre d'exclusion des namespaces système (prévention de l'erreur `table_invalid_schema`), dataset BigQuery partitionné, alerte ratio 5xx et Dashboard Cloud Monitoring. |
+| **Observabilité SRE** | `modules/observability` | Sink Cloud Logging avec filtre d'exclusion des namespaces système (prévention de l'erreur `table_invalid_schema`), dataset BigQuery partitionné (CMEK optionnel), alertes ratio 5xx (HTTPS LB & Cloud Run) et Dashboard Cloud Monitoring. |
 | **FinOps Budget** | `modules/finops-budget` | Alerte budgétaire Cloud Billing avec seuils à 50 %, 75 %, 90 %, 100 % réel et 100 % prévisionnel, canal de notification par email. |
 | **Backup & DR** | `modules/backup-dr` | Coffres-forts immuables WORM pour la rétention opérationnelle et géo-redondante, intégration Backup for GKE avec verrouillage `gke_backup_delete_lock_days`. |
-| **Artifact Registry** | `modules/artifact-registry` | Dépôt Docker régional avec politiques de nettoyage automatiques (`cleanup_policies`), chiffrement CMEK optionnel et IAM scopé (`roles/artifactregistry.reader`) pour GKE et Cloud Run. |
-| **Security KMS (CMEK)** | `modules/security-kms` | Trousseau Cloud KMS régional + clé symétrique à rotation automatique 90 jours (`7776000s`) et attributions IAM encrypter/decrypter pour GCS et BigQuery. |
-| **AI Governance** | `modules/ai-governance` | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI, URIs), secret régional **Secret Manager**, activation **Discovery Engine** et périmètre **VPC Service Controls** optionnel (dry-run). |
+| **Artifact Registry** | `modules/artifact-registry` | Dépôt Docker régional avec politiques de nettoyage automatiques (`cleanup_policies`), chiffrement CMEK câblé sur `effective_kms_key_name` et IAM scopé (`roles/artifactregistry.reader`) pour GKE et Cloud Run. |
+| **Security KMS (CMEK)** | `modules/security-kms` | Trousseau Cloud KMS régional + clé symétrique à rotation automatique 90 jours (`7776000s`) et attributions IAM encrypter/decrypter pour GCS, BigQuery, Artifact Registry et Secret Manager. |
+| **AI Governance** | `modules/ai-governance` | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI, URIs + `roles/modelarmor.user`), secret régional **Secret Manager** (CMEK), activation **Discovery Engine** et périmètre **VPC Service Controls** optionnel (dry-run + `vpc_sc_access_levels`). |
 
 ---
 
