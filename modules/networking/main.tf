@@ -70,7 +70,7 @@ resource "google_compute_router_nat" "nat" {
 
   log_config {
     enable = true
-    filter = "ERRORS_ONLY"
+    filter = var.nat_log_filter
   }
 }
 
@@ -99,21 +99,30 @@ resource "google_service_networking_connection" "psa_connection" {
 # Firewall Rules: Zero Trust & Least Privilege
 # ------------------------------------------------------------------------------
 
-# 1. Allow Identity-Aware Proxy (IAP) SSH / TCP Tunneling
+# 1. Allow Identity-Aware Proxy (IAP) SSH Tunneling
 resource "google_compute_firewall" "allow_iap" {
+  count       = var.create_iap_firewall_rule ? 1 : 0
   name        = "${var.network_name}-allow-iap"
   project     = var.project_id
   network     = google_compute_network.vpc.id
-  description = "Allow administrative access strictly via Google Identity-Aware Proxy (IAP)"
+  description = "Allow administrative SSH access strictly via Google Identity-Aware Proxy (IAP)"
 
   allow {
     protocol = "tcp"
-    ports    = ["22", "80", "443", "8080", "8888"]
+    ports    = var.iap_allowed_ports
   }
 
   # Official Google Cloud IAP IP range
-  source_ranges = ["35.235.240.0/20"]
-  target_tags   = ["allow-iap", "bastion"]
+  source_ranges           = ["35.235.240.0/20"]
+  target_service_accounts = var.bastion_service_account_email != "" ? [var.bastion_service_account_email] : null
+  target_tags             = var.bastion_service_account_email == "" ? ["allow-iap"] : null
+
+  dynamic "log_config" {
+    for_each = var.enable_firewall_logs ? [1] : []
+    content {
+      metadata = "INCLUDE_ALL_METADATA"
+    }
+  }
 }
 
 # 2. Allow Google Cloud Load Balancer Health Checks
@@ -131,25 +140,40 @@ resource "google_compute_firewall" "allow_health_checks" {
   # Google Cloud LB health check probe ranges
   source_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
   target_tags   = ["gke-node", "load-balanced-backend"]
+
+  dynamic "log_config" {
+    for_each = var.enable_firewall_logs ? [1] : []
+    content {
+      metadata = "INCLUDE_ALL_METADATA"
+    }
+  }
 }
 
-# 3. Allow internal communication within VPC subnet and secondary ranges
+# 3. Allow scoped internal communication within VPC subnet and secondary ranges (excludes SSH 22)
 resource "google_compute_firewall" "allow_internal" {
   name        = "${var.network_name}-allow-internal"
   project     = var.project_id
   network     = google_compute_network.vpc.id
-  description = "Allow internal traffic between primary and secondary ranges in the VPC"
+  description = "Allow scoped internal application traffic between primary and secondary ranges in the VPC"
 
   allow {
     protocol = "icmp"
   }
-  allow {
-    protocol = "tcp"
-    ports    = ["0-65535"]
+
+  dynamic "allow" {
+    for_each = length(var.internal_allowed_tcp_ports) > 0 ? [1] : []
+    content {
+      protocol = "tcp"
+      ports    = var.internal_allowed_tcp_ports
+    }
   }
-  allow {
-    protocol = "udp"
-    ports    = ["0-65535"]
+
+  dynamic "allow" {
+    for_each = length(var.internal_allowed_udp_ports) > 0 ? [1] : []
+    content {
+      protocol = "udp"
+      ports    = var.internal_allowed_udp_ports
+    }
   }
 
   source_ranges = [
@@ -157,4 +181,11 @@ resource "google_compute_firewall" "allow_internal" {
     var.pods_cidr,
     var.services_cidr
   ]
+
+  dynamic "log_config" {
+    for_each = var.enable_firewall_logs ? [1] : []
+    content {
+      metadata = "INCLUDE_ALL_METADATA"
+    }
+  }
 }

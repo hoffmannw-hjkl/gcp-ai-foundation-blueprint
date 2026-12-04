@@ -25,6 +25,7 @@ resource "google_vpc_access_connector" "connector" {
 
 locals {
   use_direct_vpc       = var.enable_direct_vpc_egress && var.vpc_network_name != "" && var.subnet_name != ""
+  use_cmek             = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
   has_dataset          = var.enable_dataset_iam != null ? var.enable_dataset_iam : (var.dataset_id != "")
   has_rag_bucket       = var.enable_rag_bucket_iam != null ? var.enable_rag_bucket_iam : (var.rag_bucket_name != "")
   has_artifacts_bucket = var.enable_artifacts_bucket_iam != null ? var.enable_artifacts_bucket_iam : (var.artifacts_bucket_name != "")
@@ -101,6 +102,7 @@ resource "google_cloud_run_v2_service" "service" {
   template {
     service_account = google_service_account.cloudrun_sa.email
     timeout         = var.request_timeout
+    encryption_key  = local.use_cmek ? var.kms_key_name : null
 
     scaling {
       min_instance_count = var.min_instance_count

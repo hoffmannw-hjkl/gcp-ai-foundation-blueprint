@@ -73,9 +73,20 @@ variable "enable_waf" {
 }
 
 variable "waf_enforce_sqli_xss" {
-  description = "Actively enforce Cloud Armor OWASP SQLi (2000) and XSS (2001) rules (false keeps preview mode for IAP demos; set true for Profile B production)."
+  description = "Actively enforce Cloud Armor OWASP SQLi (2000) and XSS (2001) rules (default true; set false only for Profile A IAP demos)."
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "allowed_ip_ranges" {
+  description = "Optional list of up to 10 CIDR ranges explicitly allowed through Cloud Armor after WAF inspection; when non-empty, default traffic is denied with HTTP 403."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = length(var.allowed_ip_ranges) <= 10 && alltrue([for cidr in var.allowed_ip_ranges : can(cidrhost(cidr, 0))])
+    error_message = "allowed_ip_ranges supports at most 10 valid IPv4/IPv6 CIDR ranges (e.g. 203.0.113.0/24)."
+  }
 }
 
 variable "excluded_upload_paths" {
@@ -102,7 +113,7 @@ variable "domain_name" {
 }
 
 variable "admin_email" {
-  description = "Administrator email for IAP access."
+  description = "IAM principal granted Zero Trust IAP access (accepts bare email prefixed as user:, or explicit user:, group:, serviceAccount:, or domain: member)."
   type        = string
   default     = ""
 }
@@ -282,6 +293,18 @@ variable "access_policy_id" {
     condition     = !var.enable_vpc_sc || trimspace(var.access_policy_id) != ""
     error_message = "access_policy_id must be a non-empty numeric Access Context Manager policy ID when enable_vpc_sc is true."
   }
+}
+
+variable "restrict_bigquery_default_access" {
+  description = "Authoritatively strip default BigQuery projectReaders/projectWriters ACLs on both the AI Lakehouse and operational logs datasets via google_bigquery_dataset_iam_policy."
+  type        = bool
+  default     = true
+}
+
+variable "bigquery_owner_members" {
+  description = "Optional additional IAM members (e.g. group:data-admins@example.com) granted roles/bigquery.dataOwner alongside projectOwner:<project_id> when restrict_bigquery_default_access is true."
+  type        = list(string)
+  default     = []
 }
 
 

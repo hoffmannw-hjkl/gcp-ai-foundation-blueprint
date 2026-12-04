@@ -12,6 +12,9 @@ locals {
   # Scope PDF upload body exclusions strictly to exact POST paths (never prefix-matched
   # or applied to GET/headers/other OWASP rules) to prevent WAF bypasses.
   upload_path_exclusion = length(var.excluded_upload_paths) > 0 ? "!(request.method == 'POST' && (${join(" || ", [for p in var.excluded_upload_paths : "request.path == '${p}'"])})) && " : ""
+  iap_member = var.admin_email == "" ? "" : (
+    can(regex("^(user|group|serviceAccount|domain):", var.admin_email)) ? var.admin_email : "user:${var.admin_email}"
+  )
 }
 
 # ------------------------------------------------------------------------------
@@ -63,10 +66,9 @@ resource "google_compute_security_policy" "waf_policy" {
   #     signatures. SQLi, LFI, RFI, RCE, Scanner Detection, and Session Fixation
   #     remain active on all paths and HTTP methods.
   #
-  #  2. SQLi (2000) and XSS (2001) default to preview mode (enforce_sqli_xss = false)
-  #     to avoid false positives on IAP session cookies and redirect tokens during demos.
-  #     Set enforce_sqli_xss = true (Profile B production) to actively enforce SQLi/XSS
-  #     blocking unless global preview_mode = true is enabled.
+  #  2. SQLi (2000) and XSS (2001) are actively enforced by default (enforce_sqli_xss = true).
+  #     Set enforce_sqli_xss = false only in demo/sandbox environments where IAP session cookies
+  #     or redirect tokens trigger false positives, unless global preview_mode = true is enabled.
   # ----------------------------------------------------------------------------
   dynamic "rule" {
     for_each = var.enable_owasp_rules ? [
@@ -132,12 +134,32 @@ resource "google_compute_security_policy" "waf_policy" {
   }
 
   # ----------------------------------------------------------------------------
-  # Default Rule: Allow legitimate traffic
+  # Allowed IP Ranges (Explicit Allowlist - evaluated after blocklist, OWASP & rate limiting)
+  # ----------------------------------------------------------------------------
+  dynamic "rule" {
+    for_each = length(var.allowed_ip_ranges) > 0 ? [1] : []
+    content {
+      action      = "allow"
+      priority    = "3500"
+      description = "Explicit allowlist for permitted source IP ranges (inspected by WAF rules above)"
+      preview     = var.preview_mode
+
+      match {
+        versioned_expr = "SRC_IPS_V1"
+        config {
+          src_ip_ranges = var.allowed_ip_ranges
+        }
+      }
+    }
+  }
+
+  # ----------------------------------------------------------------------------
+  # Default Rule: Deny non-allowlisted traffic when allowlist is set, else allow
   # ----------------------------------------------------------------------------
   rule {
-    action      = "allow"
+    action      = length(var.allowed_ip_ranges) > 0 ? "deny(403)" : "allow"
     priority    = "2147483647"
-    description = "Default allow rule for all traffic passing WAF filters"
+    description = length(var.allowed_ip_ranges) > 0 ? "Default deny rule when explicit IP allowlist is configured" : "Default allow rule for all traffic passing WAF filters"
 
     match {
       versioned_expr = "SRC_IPS_V1"
@@ -178,6 +200,6 @@ resource "google_iap_web_iam_member" "iap_accessor" {
   count   = var.admin_email != "" ? 1 : 0
   project = var.project_id
   role    = "roles/iap.httpsResourceAccessor"
-  member  = "user:${var.admin_email}"
+  member  = local.iap_member
 }
 

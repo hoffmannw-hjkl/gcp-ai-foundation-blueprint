@@ -23,6 +23,12 @@ mock_provider "google" {
     }
   }
 
+  mock_data "google_iam_policy" {
+    defaults = {
+      policy_data = "{\"bindings\":[{\"role\":\"roles/bigquery.dataOwner\",\"members\":[\"projectOwner:test-ai-project-01\"]}]}"
+    }
+  }
+
   mock_resource "google_kms_crypto_key" {
     defaults = {
       id = "projects/test-ai-project-01/locations/europe-west1/keyRings/ai-base-keyring/cryptoKeys/ai-base-cmek"
@@ -49,7 +55,14 @@ mock_provider "google" {
   }
 }
 
-mock_provider "google-beta" {}
+mock_provider "google-beta" {
+  mock_resource "google_project_service_identity" {
+    defaults = {
+      email  = "service-123456789012@gcp-sa-mock.iam.gserviceaccount.com"
+      member = "serviceAccount:service-123456789012@gcp-sa-mock.iam.gserviceaccount.com"
+    }
+  }
+}
 
 mock_provider "random" {
   mock_resource "random_string" {
@@ -139,6 +152,74 @@ run "profile_b_sovereign_enterprise_cmek_and_governance" {
     condition     = output.gke_backup_plan_id != null && output.backup_daily_vault_id != null && output.backup_geo_dr_vault_id != null
     error_message = "Profile B must provision daily WORM vault, geo-DR vault, and GKE backup plan."
   }
+
+  assert {
+    condition     = length(google_bigquery_dataset_iam_policy.lakehouse_dataset) == 1
+    error_message = "Profile B must authoritatively enforce the BigQuery Lakehouse IAM policy by default."
+  }
+
+  assert {
+    condition     = module.gke[0].private_endpoint_enabled == true
+    error_message = "Profile B with enable_bastion = true must enforce enable_private_endpoint = true on GKE."
+  }
+
+  assert {
+    condition     = module.gke[0].database_encryption_key_name == module.security_kms[0].crypto_key_id
+    error_message = "Profile B with enable_kms = true must wire the CMEK key into GKE database_encryption."
+  }
+
+  assert {
+    condition     = module.artifact_registry[0].immutable_tags_enabled == true
+    error_message = "Profile B with deletion_protection = true must enforce immutable_tags on Artifact Registry."
+  }
+}
+
+run "waf_allowlist_and_iap_group_member" {
+  command = apply
+
+  variables {
+    project_id        = "test-ai-project-01"
+    region            = "europe-west1"
+    enable_gke        = false
+    enable_cloudrun   = true
+    enable_bastion    = false
+    enable_waf        = true
+    allowed_ip_ranges = ["203.0.113.0/24"]
+    admin_email       = "group:ai-admins@example.com"
+  }
+
+  assert {
+    condition     = output.waf_policy_name != null
+    error_message = "WAF policy must be provisioned when allowed_ip_ranges and group admin_email are set."
+  }
+
+  assert {
+    condition     = length([for r in module.security_waf[0].security_policy_rules : r if r.priority == 3500 && r.action == "allow"]) == 1
+    error_message = "WAF allowlist must create an explicit allow rule at priority 3500."
+  }
+
+  assert {
+    condition     = length([for r in module.security_waf[0].security_policy_rules : r if r.priority == 2147483647 && r.action == "deny(403)"]) == 1
+    error_message = "WAF default rule (2147483647) must switch to deny(403) when allowed_ip_ranges is non-empty."
+  }
+
+  assert {
+    condition     = module.security_waf[0].iap_accessor_member == "group:ai-admins@example.com"
+    error_message = "IAP accessor member must preserve explicit group: prefix without prepending user:."
+  }
+}
+
+run "reject_invalid_allowed_ip_ranges" {
+  command = plan
+
+  variables {
+    project_id        = "test-ai-project-01"
+    allowed_ip_ranges = ["not-a-cidr"]
+  }
+
+  expect_failures = [
+    var.allowed_ip_ranges,
+  ]
 }
 
 run "cloudrun_with_waf_enforces_internal_lb_ingress" {
@@ -149,12 +230,25 @@ run "cloudrun_with_waf_enforces_internal_lb_ingress" {
     region          = "europe-west1"
     enable_gke      = false
     enable_cloudrun = true
+    enable_bastion  = false
     enable_waf      = true
+    enable_kms      = true
+    admin_email     = "admin@example.com"
   }
 
   assert {
     condition     = length(module.cloudrun) == 1 && length(module.security_waf) == 1 && output.waf_policy_name != null
     error_message = "Both Cloud Run and WAF modules must be provisioned."
+  }
+
+  assert {
+    condition     = module.cloudrun[0].encryption_key == module.security_kms[0].crypto_key_id
+    error_message = "Cloud Run must wire the managed Cloud KMS key into template.encryption_key when enable_kms = true."
+  }
+
+  assert {
+    condition     = module.security_waf[0].iap_accessor_member == "user:admin@example.com"
+    error_message = "Bare admin_email must be normalized with the user: prefix for IAP access."
   }
 }
 

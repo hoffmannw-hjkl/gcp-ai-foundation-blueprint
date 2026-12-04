@@ -64,7 +64,8 @@ force_destroy            = true
 # 3. Sécurité, WAF, CMEK & Gouvernance Souveraine (Optionnel)
 # ------------------------------------------------------------------------------
 domain_name           = ""                         # ex: "demo.altostrat.com" (laisser vide si pas de domaine)
-admin_email           = "user@example.com"         # Administrateur pour l'accès Zero-Trust IAP
+admin_email           = "user@example.com"         # Principal IAP (email nu -> user:, ou préfixe explicite user:/group:/serviceAccount:/domain:)
+allowed_ip_ranges     = []                         # Allowlist CIDR Cloud Armor optionnelle (ex: ["203.0.113.0/24"] -> passe la règle par défaut à deny(403))
 excluded_upload_paths = ["/api/documents/upload"]  # Chemins exclus de l'inspection OWASP body (upload PDF)
 kms_key_name          = ""                         # Clé Cloud KMS (CMEK) existante optionnelle (sinon créée si enable_kms = true)
 access_policy_id      = ""                         # ID numérique Access Context Manager pour VPC-SC (laisser vide en sandbox Argolis)

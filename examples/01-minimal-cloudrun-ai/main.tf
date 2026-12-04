@@ -41,16 +41,6 @@ module "networking" {
   enable_private_service_access = false
 }
 
-module "waf" {
-  source = "../../modules/security-waf"
-
-  project_id           = var.project_id
-  policy_name          = "${local.name_prefix}-waf"
-  enable_owasp_rules   = true
-  enable_rate_limiting = true
-  create_external_ip   = true
-}
-
 module "data_ai" {
   source = "../../modules/data-ai-foundation"
 

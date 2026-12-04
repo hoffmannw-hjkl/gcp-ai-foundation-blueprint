@@ -57,6 +57,43 @@ resource "google_bigquery_dataset" "ai_dataset" {
 }
 
 # ------------------------------------------------------------------------------
+# Optional Authoritative BigQuery Dataset IAM Policy (Strips projectReaders/projectWriters)
+# Uses google_bigquery_dataset_iam_policy (not inline access{}) to avoid perpetual
+# Terraform diff loops while authoritatively removing default projectViewer/projectEditor ACLs.
+# ------------------------------------------------------------------------------
+data "google_iam_policy" "ai_dataset" {
+  count = var.restrict_default_access ? 1 : 0
+
+  binding {
+    role    = "roles/bigquery.dataOwner"
+    members = distinct(concat(["projectOwner:${var.project_id}"], var.dataset_owner_members))
+  }
+
+  dynamic "binding" {
+    for_each = length(var.dataset_editor_members) > 0 ? [1] : []
+    content {
+      role    = "roles/bigquery.dataEditor"
+      members = distinct(var.dataset_editor_members)
+    }
+  }
+
+  dynamic "binding" {
+    for_each = length(var.dataset_viewer_members) > 0 ? [1] : []
+    content {
+      role    = "roles/bigquery.dataViewer"
+      members = distinct(var.dataset_viewer_members)
+    }
+  }
+}
+
+resource "google_bigquery_dataset_iam_policy" "ai_dataset" {
+  count       = var.restrict_default_access ? 1 : 0
+  project     = var.project_id
+  dataset_id  = google_bigquery_dataset.ai_dataset.dataset_id
+  policy_data = data.google_iam_policy.ai_dataset[0].policy_data
+}
+
+# ------------------------------------------------------------------------------
 # Cloud Storage: RAG Document Store
 # ------------------------------------------------------------------------------
 resource "google_storage_bucket" "rag_documents" {

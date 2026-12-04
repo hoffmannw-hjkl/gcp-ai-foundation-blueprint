@@ -33,10 +33,12 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 | `master_ipv4_cidr_block` | Bloc CIDR /28 dédié au plan de contrôle privé | `string` | `"172.16.254.0/28"` | Non |
 | `enable_private_endpoint` | Utiliser uniquement l'endpoint privé pour le master | `bool` | `false` | Non |
 | `master_authorized_cidr_blocks` | Liste des blocs CIDR autorisés pour `kubectl` | `list(object)` | `[{cidr_block = "10.0.0.0/8", display_name = "internal-vpc-and-bastion"}]` | Non |
-| `kubernetes_namespace` | Namespace Kubernetes pour la liaison Workload Identity | `string` | `"default"` | Non |
+| `kubernetes_namespace` | Namespace Kubernetes pour la liaison Workload Identity | `string` | `"ai-workloads"` | Non |
 | `kubernetes_service_account` | Nom du Service Account Kubernetes (KSA) | `string` | `"ai-workload-sa"` | Non |
 | `deletion_protection` | Protection contre la suppression accidentelle | `bool` | `false` | Non |
 | `enable_gke_backup` | Activer l'agent et le plan de sauvegarde GKE Backup | `bool` | `false` | Non |
+| `kms_key_name` | Clé Cloud KMS (CMEK) optionnelle pour `database_encryption` | `string` | `""` | Non |
+| `enable_cmek` | Active explicitement `database_encryption` (CMEK) | `bool` | `null` | Non |
 
 ## 📤 Sorties (Outputs)
 

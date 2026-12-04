@@ -68,3 +68,50 @@ variable "psa_prefix_length" {
   type        = number
   default     = 16
 }
+
+variable "enable_firewall_logs" {
+  description = "Enable Cloud Logging firewall rules telemetry (INCLUDE_ALL_METADATA) on all VPC firewall rules."
+  type        = bool
+  default     = true
+}
+
+variable "nat_log_filter" {
+  description = "Cloud NAT logging filter level (ALL, ERRORS_ONLY, or TRANSLATIONS_ONLY)."
+  type        = string
+  default     = "ALL"
+
+  validation {
+    condition     = contains(["ALL", "ERRORS_ONLY", "TRANSLATIONS_ONLY"], var.nat_log_filter)
+    error_message = "nat_log_filter must be ALL, ERRORS_ONLY, or TRANSLATIONS_ONLY."
+  }
+}
+
+variable "create_iap_firewall_rule" {
+  description = "Whether to create the IAP SSH ingress firewall rule inside the networking module (set false when delegating SA-targeted IAP firewall creation to modules/bastion)."
+  type        = bool
+  default     = true
+}
+
+variable "iap_allowed_ports" {
+  description = "TCP ports permitted from Google Cloud IAP IP range (default SSH port 22 only; Tinyproxy binds to loopback 127.0.0.1 over IAP SSH tunnel)."
+  type        = list(string)
+  default     = ["22"]
+}
+
+variable "bastion_service_account_email" {
+  description = "Optional bastion service account email used as target_service_accounts on the allow_iap firewall rule (falls back to target_tags = [\"allow-iap\"] when empty)."
+  type        = string
+  default     = ""
+}
+
+variable "internal_allowed_tcp_ports" {
+  description = "Explicit list of internal TCP ports allowed between VPC primary, pods, and services ranges (excludes SSH port 22 to prevent lateral movement)."
+  type        = list(string)
+  default     = ["80", "443", "8080", "8443", "5432", "6379", "10250"]
+}
+
+variable "internal_allowed_udp_ports" {
+  description = "Explicit list of internal UDP ports allowed between VPC primary, pods, and services ranges."
+  type        = list(string)
+  default     = ["53"]
+}

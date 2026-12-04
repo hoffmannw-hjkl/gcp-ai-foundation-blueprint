@@ -52,15 +52,20 @@ variable "preview_mode" {
 }
 
 variable "enforce_sqli_xss" {
-  description = "Actively enforce OWASP SQLi (2000) and XSS (2001) rules instead of preview mode (default false for IAP demos, set true for Profile B production)."
+  description = "Actively enforce OWASP SQLi (2000) and XSS (2001) rules instead of preview mode (default true; set false only for Profile A IAP demos)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "allowed_ip_ranges" {
-  description = "Optional list of CIDR ranges explicitly allowed to access frontends."
+  description = "Optional list of up to 10 CIDR ranges explicitly allowed to access frontends after WAF inspection; when non-empty, the default rule changes to deny(403)."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = length(var.allowed_ip_ranges) <= 10 && alltrue([for cidr in var.allowed_ip_ranges : can(cidrhost(cidr, 0))])
+    error_message = "allowed_ip_ranges supports at most 10 valid IPv4/IPv6 CIDR ranges (e.g. 203.0.113.0/24)."
+  }
 }
 
 variable "denied_ip_ranges" {
@@ -94,7 +99,7 @@ variable "ssl_cert_name" {
 }
 
 variable "admin_email" {
-  description = "Email of the admin or group to grant roles/iap.httpsResourceAccessor for Zero Trust IAP access."
+  description = "IAM principal granted roles/iap.httpsResourceAccessor for Zero Trust IAP access. Accepts bare email (prefixed with user:) or explicit user:, group:, serviceAccount:, or domain: member."
   type        = string
   default     = ""
 }

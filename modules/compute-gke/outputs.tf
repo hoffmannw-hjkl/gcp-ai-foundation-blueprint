@@ -28,3 +28,13 @@ output "workload_service_account_name" {
   description = "Name of the Google Service Account configured for GKE Workload Identity."
   value       = google_service_account.workload_sa.name
 }
+
+output "private_endpoint_enabled" {
+  description = "Whether the GKE control plane private endpoint is enabled (public endpoint disabled)."
+  value       = google_container_cluster.cluster.private_cluster_config[0].enable_private_endpoint
+}
+
+output "database_encryption_key_name" {
+  description = "Cloud KMS CryptoKey ID configured for GKE application-layer secrets encryption (or null if Google-managed)."
+  value       = try(google_container_cluster.cluster.database_encryption[0].key_name, null)
+}

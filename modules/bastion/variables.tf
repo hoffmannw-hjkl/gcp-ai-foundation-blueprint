@@ -37,3 +37,21 @@ variable "extra_tags" {
   type        = list(string)
   default     = []
 }
+
+variable "network_id" {
+  description = "Optional VPC network ID or self_link for the SA-targeted IAP SSH firewall rule (required when create_iap_firewall_rule = true)."
+  type        = string
+  default     = ""
+}
+
+variable "create_iap_firewall_rule" {
+  description = "Whether to create an SA-targeted IAP SSH (TCP/22) firewall rule for the bastion inside this module."
+  type        = bool
+  default     = false
+}
+
+variable "enable_firewall_logs" {
+  description = "Enable Cloud Logging firewall rules telemetry (INCLUDE_ALL_METADATA) on the bastion IAP firewall rule."
+  type        = bool
+  default     = true
+}

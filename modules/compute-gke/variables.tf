@@ -66,7 +66,7 @@ variable "master_authorized_cidr_blocks" {
 variable "kubernetes_namespace" {
   description = "Kubernetes namespace for the AI Workload Identity binding."
   type        = string
-  default     = "default"
+  default     = "ai-workloads"
 }
 
 variable "kubernetes_service_account" {
@@ -119,6 +119,18 @@ variable "enable_rag_bucket_iam" {
 
 variable "enable_artifacts_bucket_iam" {
   description = "Explicitly toggle bucket-scoped IAM on the artifacts bucket (avoids unknown-at-plan-time count errors when bucket name includes a random suffix)."
+  type        = bool
+  default     = null
+}
+
+variable "kms_key_name" {
+  description = "Optional Cloud KMS CryptoKey ID (CMEK) for GKE application-layer secrets encryption (database_encryption)."
+  type        = string
+  default     = ""
+}
+
+variable "enable_cmek" {
+  description = "Explicitly toggle GKE database_encryption CMEK block (avoids unknown-at-plan-time for_each errors when kms_key_name comes from a managed KMS module)."
   type        = bool
   default     = null
 }

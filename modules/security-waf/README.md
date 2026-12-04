@@ -39,14 +39,14 @@ Ce module fournit une protection périmétrique d'entreprise complète au niveau
 | `rate_limit_interval_sec` | Fenêtre d'évaluation en secondes | `number` | `60` | Non |
 | `rate_limit_ban_duration_sec` | Durée du bannissement temporaire en secondes | `number` | `300` | Non |
 | `preview_mode` | Mode journalisation seule sans blocage | `bool` | `false` | Non |
-| `enforce_sqli_xss` | Appliquer activement SQLi (2000) et XSS (2001) au lieu du mode preview (défaut `false` pour démos IAP, `true` en production Profil B) | `bool` | `false` | Non |
-| `excluded_upload_paths` | Préfixes d'URL exclus de l'inspection OWASP body (évite les faux positifs 403 sur les PDF) | `list(string)` | `["/api/documents/upload"]` | Non |
-| `allowed_ip_ranges` | Plages IP autorisées (Allowlist) | `list(string)` | `[]` | Non |
+| `enforce_sqli_xss` | Appliquer activement SQLi (2000) et XSS (2001) par défaut (`false` optionnel pour démos IAP Profil A) | `bool` | `true` | Non |
+| `excluded_upload_paths` | Chemins URL POST exacts exclus de l'inspection OWASP body (évite les faux positifs 403 sur les PDF) | `list(string)` | `["/api/documents/upload"]` | Non |
+| `allowed_ip_ranges` | Plages CIDR autorisées (Allowlist, max 10) ; lorsqu'elle est définie, la règle par défaut passe à `deny(403)` | `list(string)` | `[]` | Non |
 | `denied_ip_ranges` | Plages IP explicitement bloquées (Blocklist) | `list(string)` | `[]` | Non |
 | `create_external_ip` | Réserver une IP globale externe statique | `bool` | `true` | Non |
 | `ip_name` | Nom de l'IP externe réservée | `string` | `"ai-foundation-global-ip"` | Non |
 | `domain_name` | Nom de domaine pour le certificat SSL managé | `string` | `""` | Non |
-| `admin_email` | Email de l'administrateur pour l'accès IAP | `string` | `""` | Non |
+| `admin_email` | Principal IAM autorisé sur IAP (email nu préfixé `user:`, ou préfixe explicite `user:`/`group:`/`serviceAccount:`/`domain:`) | `string` | `""` | Non |
 
 ## 📤 Sorties (Outputs)
 

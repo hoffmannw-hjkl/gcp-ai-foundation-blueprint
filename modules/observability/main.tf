@@ -55,9 +55,40 @@ resource "google_logging_project_sink" "bq_sink" {
   }
 }
 
-# Grant BigQuery Data Editor to the sink's service account strictly on the log dataset
+# Authoritative IAM policy on newly created log dataset: strips default projectReaders/projectWriters
+# while preserving projectOwners and granting dataEditor solely to the logging sink writer.
+data "google_iam_policy" "logs_dataset" {
+  count = var.enable_log_sink && var.create_log_dataset && var.restrict_default_access ? 1 : 0
+
+  binding {
+    role    = "roles/bigquery.dataOwner"
+    members = distinct(concat(["projectOwner:${var.project_id}"], var.dataset_owner_members))
+  }
+
+  binding {
+    role    = "roles/bigquery.dataEditor"
+    members = [google_logging_project_sink.bq_sink[0].writer_identity]
+  }
+
+  dynamic "binding" {
+    for_each = length(var.dataset_viewer_members) > 0 ? [1] : []
+    content {
+      role    = "roles/bigquery.dataViewer"
+      members = distinct(var.dataset_viewer_members)
+    }
+  }
+}
+
+resource "google_bigquery_dataset_iam_policy" "logs_dataset" {
+  count       = var.enable_log_sink && var.create_log_dataset && var.restrict_default_access ? 1 : 0
+  project     = var.project_id
+  dataset_id  = local.effective_dataset_id
+  policy_data = data.google_iam_policy.logs_dataset[0].policy_data
+}
+
+# Additive fallback when targeting an existing dataset or when restrict_default_access = false
 resource "google_bigquery_dataset_iam_member" "sink_writer" {
-  count      = var.enable_log_sink && (var.create_log_dataset || var.existing_bigquery_dataset_id != "") ? 1 : 0
+  count      = var.enable_log_sink && ((var.create_log_dataset && !var.restrict_default_access) || (!var.create_log_dataset && var.existing_bigquery_dataset_id != "")) ? 1 : 0
   project    = var.project_id
   dataset_id = local.effective_dataset_id
   role       = "roles/bigquery.dataEditor"

@@ -115,10 +115,11 @@ Le module racine expose 35 variables typées et validées (`validation {}`) :
 | `enable_cloudrun` | `bool` | `false` | Provisionne le service serverless Cloud Run v2 avec Direct VPC Egress. |
 | `enable_bastion` | `bool` | `true` | Provisionne la VM Bastion privée accessible uniquement via tunnel IAP. |
 | `enable_waf` | `bool` | `true` | Provisionne la politique Cloud Armor WAF (OWASP Top 10 + Rate Limiting). |
-| `waf_enforce_sqli_xss` | `bool` | `false` | Applique activement les règles OWASP SQLi (2000) et XSS (2001) au lieu du mode preview (`false` en démo IAP, `true` en Profil B). |
-| `excluded_upload_paths` | `list(string)` | `["/api/documents/upload"]` | Chemins URL exclus de l'inspection OWASP sur le corps de requête (évite les faux positifs 403 lors de l'upload de fichiers PDF). |
+| `waf_enforce_sqli_xss` | `bool` | `true` | Applique activement les règles OWASP SQLi (2000) et XSS (2001) par défaut (`false` optionnel en démo IAP Profil A). |
+| `allowed_ip_ranges` | `list(string)` | `[]` | Allowlist optionnelle (jusqu'à 10 CIDR) autorisée après inspection WAF ; lorsqu'elle est définie, la règle par défaut passe à `deny(403)`. |
+| `excluded_upload_paths` | `list(string)` | `["/api/documents/upload"]` | Chemins URL POST exacts exclus de l'inspection OWASP sur le corps de requête (évite les faux positifs 403 lors de l'upload de fichiers PDF). |
 | `domain_name` | `string` | `""` | Nom de domaine pour le certificat SSL managé (laisser vide pour ignorer). |
-| `admin_email` | `string` | `""` | Email de l'administrateur autorisé sur IAP (`roles/iap.httpsResourceAccessor`). |
+| `admin_email` | `string` | `""` | Principal IAM autorisé sur IAP (`roles/iap.httpsResourceAccessor`) : email nu (préfixé `user:`) ou membre explicite (`user:`, `group:`, `serviceAccount:`, `domain:`). |
 | `enable_observability` | `bool` | `true` | Crée le sink Cloud Logging vers BigQuery et le cockpit Cloud Monitoring. |
 | `alert_email` | `string` | `""` | Adresse email destinataire des alertes SRE Cloud Monitoring et FinOps. |
 | `billing_account` | `string` | `""` | ID du compte de facturation Cloud Billing (active le module budget). |
@@ -139,6 +140,8 @@ Le module racine expose 35 variables typées et validées (`validation {}`) :
 | `enable_ai_governance` | `bool` | `false` | Provisionne `modules/ai-governance` (Model Armor, Secret Manager régional, Discovery Engine, VPC-SC optionnel). |
 | `enable_vpc_sc` | `bool` | `false` | Active le périmètre VPC Service Controls dans `ai_governance` (requiert `access_policy_id != ""`). |
 | `access_policy_id` | `string` | `""` | Identifiant numérique de la politique Access Context Manager pour VPC-SC (laisser vide sur Argolis sans Org Admin). |
+| `restrict_bigquery_default_access` | `bool` | `true` | Retire les ACLs BigQuery par défaut (`projectReaders`/`projectWriters`) via une politique IAM autoritaire sur les datasets Lakehouse et Logs. |
+| `bigquery_owner_members` | `list(string)` | `[]` | Membres IAM additionnels (`roles/bigquery.dataOwner`) sur les datasets BigQuery en complément de `projectOwner:<project_id>`. |
 | `labels` | `map(string)` | `{...}` | Labels FinOps appliqués uniformément à toutes les ressources via `default_labels`. |
 
 ---
