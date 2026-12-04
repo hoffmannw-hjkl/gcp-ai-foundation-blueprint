@@ -60,6 +60,12 @@ variable "kms_key_name" {
   default     = ""
 }
 
+variable "enable_cmek" {
+  description = "Explicitly toggle CMEK encryption block (avoids unknown-at-plan-time for_each errors when kms_key_name comes from a managed KMS module)."
+  type        = bool
+  default     = null
+}
+
 variable "deletion_protection" {
   description = "Prevent accidental deletion of the Secret Manager secret."
   type        = bool
@@ -68,6 +74,12 @@ variable "deletion_protection" {
 
 variable "secret_accessor_members" {
   description = "Map of IAM members (keyed by static runtime label such as 'gke' or 'cloudrun') granted roles/secretmanager.secretAccessor."
+  type        = map(string)
+  default     = {}
+}
+
+variable "model_armor_user_members" {
+  description = "Map of IAM members (keyed by static runtime label such as 'gke' or 'cloudrun') granted roles/modelarmor.user to sanitize prompts and responses."
   type        = map(string)
   default     = {}
 }
@@ -112,6 +124,12 @@ variable "vpc_sc_restricted_services" {
     "secretmanager.googleapis.com",
     "artifactregistry.googleapis.com",
   ]
+}
+
+variable "vpc_sc_access_levels" {
+  description = "Optional list of Access Context Manager access level resource names allowed to cross the VPC-SC perimeter (required before disabling vpc_sc_dry_run)."
+  type        = list(string)
+  default     = []
 }
 
 variable "labels" {

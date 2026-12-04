@@ -9,12 +9,14 @@ output "keyring_name" {
 }
 
 output "crypto_key_id" {
-  description = "Fully qualified resource ID of the Cloud KMS CMEK CryptoKey (ready for GCS & BigQuery encryption)."
+  description = "Fully qualified resource ID of the Cloud KMS CMEK CryptoKey (ready for GCS, BigQuery, Artifact Registry & Secret Manager encryption)."
   value       = google_kms_crypto_key.cmek_key.id
 
   depends_on = [
     google_kms_crypto_key_iam_member.gcs_encrypter_decrypter,
     google_kms_crypto_key_iam_member.bq_encrypter_decrypter,
+    google_kms_crypto_key_iam_member.artifact_registry_encrypter_decrypter,
+    google_kms_crypto_key_iam_member.secret_manager_encrypter_decrypter,
     google_kms_crypto_key_iam_member.additional_encrypter_decrypters,
   ]
 }

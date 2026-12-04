@@ -1,9 +1,9 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -64,14 +64,17 @@ module "data_ai" {
 module "cloudrun" {
   source = "../../modules/compute-cloudrun"
 
-  project_id               = var.project_id
-  region                   = var.region
-  service_name             = "${local.name_prefix}-api"
-  enable_direct_vpc_egress = true
-  vpc_network_name         = module.networking.network_name
-  subnet_name              = module.networking.subnet_name
-  dataset_id               = module.data_ai.dataset_id
-  rag_bucket_name          = module.data_ai.rag_bucket_name
-  artifacts_bucket_name    = module.data_ai.artifacts_bucket_name
-  allow_unauthenticated    = false
+  project_id                  = var.project_id
+  region                      = var.region
+  service_name                = "${local.name_prefix}-api"
+  enable_direct_vpc_egress    = true
+  vpc_network_name            = module.networking.network_name
+  subnet_name                 = module.networking.subnet_name
+  dataset_id                  = module.data_ai.dataset_id
+  rag_bucket_name             = module.data_ai.rag_bucket_name
+  artifacts_bucket_name       = module.data_ai.artifacts_bucket_name
+  enable_dataset_iam          = true
+  enable_rag_bucket_iam       = true
+  enable_artifacts_bucket_iam = true
+  allow_unauthenticated       = false
 }

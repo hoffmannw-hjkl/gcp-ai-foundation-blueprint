@@ -55,6 +55,28 @@ variable "ingress_settings" {
   description = "Ingress traffic settings (INGRESS_TRAFFIC_ALL, INGRESS_TRAFFIC_INTERNAL_ONLY, INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER)."
   type        = string
   default     = "INGRESS_TRAFFIC_ALL"
+
+  validation {
+    condition     = contains(["INGRESS_TRAFFIC_ALL", "INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"], var.ingress_settings)
+    error_message = "ingress_settings must be INGRESS_TRAFFIC_ALL, INGRESS_TRAFFIC_INTERNAL_ONLY, or INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER."
+  }
+}
+
+variable "request_timeout" {
+  description = "Maximum request duration for SSE / LLM streaming responses (e.g. 300s)."
+  type        = string
+  default     = "300s"
+
+  validation {
+    condition     = can(regex("^[0-9]+s$", var.request_timeout))
+    error_message = "request_timeout must be a duration string in seconds (e.g. 300s)."
+  }
+}
+
+variable "cpu_idle" {
+  description = "Whether CPU is throttled outside request processing (false enables no-cpu-throttling for streaming/background tasks)."
+  type        = bool
+  default     = false
 }
 
 variable "allow_unauthenticated" {
@@ -127,6 +149,24 @@ variable "dataset_id" {
   description = "Optional BigQuery dataset ID to restrict IAM dataEditor role."
   type        = string
   default     = ""
+}
+
+variable "enable_dataset_iam" {
+  description = "Explicitly toggle dataset-scoped BigQuery IAM (avoids unknown-at-plan-time count errors when dataset_id includes a random suffix)."
+  type        = bool
+  default     = null
+}
+
+variable "enable_rag_bucket_iam" {
+  description = "Explicitly toggle bucket-scoped IAM on the RAG bucket (avoids unknown-at-plan-time count errors when bucket name includes a random suffix)."
+  type        = bool
+  default     = null
+}
+
+variable "enable_artifacts_bucket_iam" {
+  description = "Explicitly toggle bucket-scoped IAM on the artifacts bucket (avoids unknown-at-plan-time count errors when bucket name includes a random suffix)."
+  type        = bool
+  default     = null
 }
 
 variable "deletion_protection" {

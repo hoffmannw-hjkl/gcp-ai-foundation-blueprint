@@ -1,13 +1,13 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
 }
@@ -48,7 +48,7 @@ resource "google_backup_dr_backup_vault" "vault_geo_dr" {
 # Protège l'état applicatif : Deployments, ConfigMaps, Secrets et Volumes (PVCs)
 # ------------------------------------------------------------------------------
 resource "google_gke_backup_backup_plan" "app_backup_plan" {
-  count    = var.enable_gke_workload_backup && var.gke_cluster_id != "" ? 1 : 0
+  count    = var.enable_gke_workload_backup ? 1 : 0
   project  = var.project_id
   name     = "${var.vault_prefix}-gke-app-backup"
   cluster  = var.gke_cluster_id

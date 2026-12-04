@@ -69,3 +69,21 @@ variable "force_destroy" {
   default     = false
 }
 
+variable "kms_key_name" {
+  description = "Optional Cloud KMS CryptoKey ID (CMEK) for encrypting the BigQuery operational logs dataset."
+  type        = string
+  default     = ""
+}
+
+variable "enable_cmek" {
+  description = "Explicitly toggle CMEK encryption block (avoids unknown-at-plan-time for_each errors when kms_key_name comes from a managed KMS module)."
+  type        = bool
+  default     = null
+}
+
+variable "enable_cloudrun_alerts" {
+  description = "Whether to provision Cloud Run 5xx error-rate alert policies (recommended when Cloud Run is enabled without an HTTPS Load Balancer)."
+  type        = bool
+  default     = false
+}
+

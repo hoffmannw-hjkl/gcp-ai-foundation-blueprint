@@ -43,6 +43,18 @@ variable "protection_level" {
   }
 }
 
+variable "enable_artifact_registry_cmek" {
+  description = "Grant roles/cloudkms.cryptoKeyEncrypterDecrypter to the Artifact Registry Google-managed service agent."
+  type        = bool
+  default     = false
+}
+
+variable "enable_secret_manager_cmek" {
+  description = "Grant roles/cloudkms.cryptoKeyEncrypterDecrypter to the Secret Manager Google-managed service agent."
+  type        = bool
+  default     = false
+}
+
 variable "additional_encrypter_decrypter_members" {
   description = "Optional map of additional IAM members (keyed by static label) granted roles/cloudkms.cryptoKeyEncrypterDecrypter on the CMEK key."
   type        = map(string)

@@ -105,3 +105,21 @@ variable "dataset_id" {
   default     = ""
 }
 
+variable "enable_dataset_iam" {
+  description = "Explicitly toggle dataset-scoped BigQuery IAM (avoids unknown-at-plan-time count errors when dataset_id includes a random suffix)."
+  type        = bool
+  default     = null
+}
+
+variable "enable_rag_bucket_iam" {
+  description = "Explicitly toggle bucket-scoped IAM on the RAG bucket (avoids unknown-at-plan-time count errors when bucket name includes a random suffix)."
+  type        = bool
+  default     = null
+}
+
+variable "enable_artifacts_bucket_iam" {
+  description = "Explicitly toggle bucket-scoped IAM on the artifacts bucket (avoids unknown-at-plan-time count errors when bucket name includes a random suffix)."
+  type        = bool
+  default     = null
+}
+

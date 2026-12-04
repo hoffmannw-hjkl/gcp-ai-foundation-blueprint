@@ -3,7 +3,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
 }
@@ -28,6 +28,14 @@ resource "google_project_service" "secretmanager" {
 resource "google_project_service" "discoveryengine" {
   project                    = var.project_id
   service                    = "discoveryengine.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+resource "google_project_service" "accesscontextmanager" {
+  count                      = var.enable_vpc_sc && var.access_policy_id != "" ? 1 : 0
+  project                    = var.project_id
+  service                    = "accesscontextmanager.googleapis.com"
   disable_dependent_services = false
   disable_on_destroy         = false
 }
@@ -86,6 +94,18 @@ resource "google_model_armor_template" "guardrail" {
   depends_on = [google_project_service.modelarmor]
 }
 
+resource "google_project_iam_member" "model_armor_users" {
+  for_each   = var.model_armor_user_members
+  project    = var.project_id
+  role       = "roles/modelarmor.user"
+  member     = each.value
+  depends_on = [google_project_service.modelarmor]
+}
+
+locals {
+  use_cmek = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+}
+
 # ------------------------------------------------------------------------------
 # Secret Manager Baseline Secret (Regional Replication + Optional CMEK)
 # ------------------------------------------------------------------------------
@@ -101,7 +121,7 @@ resource "google_secret_manager_secret" "ai_app_config" {
         location = var.region
 
         dynamic "customer_managed_encryption" {
-          for_each = var.kms_key_name != "" ? [1] : []
+          for_each = local.use_cmek ? [1] : []
           content {
             kms_key_name = var.kms_key_name
           }
@@ -142,6 +162,7 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
     for_each = var.vpc_sc_dry_run ? [1] : []
     content {
       resources           = ["projects/${data.google_project.current[0].number}"]
+      access_levels       = var.vpc_sc_access_levels
       restricted_services = var.vpc_sc_restricted_services
       vpc_accessible_services {
         enable_restriction = true
@@ -154,6 +175,7 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
     for_each = var.vpc_sc_dry_run ? [] : [1]
     content {
       resources           = ["projects/${data.google_project.current[0].number}"]
+      access_levels       = var.vpc_sc_access_levels
       restricted_services = var.vpc_sc_restricted_services
       vpc_accessible_services {
         enable_restriction = true
@@ -161,4 +183,6 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
       }
     }
   }
+
+  depends_on = [google_project_service.accesscontextmanager]
 }

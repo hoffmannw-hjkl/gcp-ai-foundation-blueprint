@@ -1,9 +1,9 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
 }
@@ -24,7 +24,10 @@ resource "google_vpc_access_connector" "connector" {
 }
 
 locals {
-  use_direct_vpc = var.enable_direct_vpc_egress && var.vpc_network_name != "" && var.subnet_name != ""
+  use_direct_vpc       = var.enable_direct_vpc_egress && var.vpc_network_name != "" && var.subnet_name != ""
+  has_dataset          = var.enable_dataset_iam != null ? var.enable_dataset_iam : (var.dataset_id != "")
+  has_rag_bucket       = var.enable_rag_bucket_iam != null ? var.enable_rag_bucket_iam : (var.rag_bucket_name != "")
+  has_artifacts_bucket = var.enable_artifacts_bucket_iam != null ? var.enable_artifacts_bucket_iam : (var.artifacts_bucket_name != "")
   effective_connector_id = !local.use_direct_vpc && var.enable_vpc_connector ? (
     var.vpc_connector_id != "" ? var.vpc_connector_id : (length(google_vpc_access_connector.connector) > 0 ? google_vpc_access_connector.connector[0].id : null)
   ) : null
@@ -50,7 +53,7 @@ resource "google_project_iam_member" "aiplatform_user" {
 
 # BigQuery: scoped to dataset when provided, otherwise project fallback
 resource "google_bigquery_dataset_iam_member" "dataset_editor" {
-  count      = var.dataset_id != "" ? 1 : 0
+  count      = local.has_dataset ? 1 : 0
   project    = var.project_id
   dataset_id = var.dataset_id
   role       = "roles/bigquery.dataEditor"
@@ -58,7 +61,7 @@ resource "google_bigquery_dataset_iam_member" "dataset_editor" {
 }
 
 resource "google_project_iam_member" "bigquery_editor" {
-  count   = var.dataset_id == "" ? 1 : 0
+  count   = !local.has_dataset ? 1 : 0
   project = var.project_id
   role    = "roles/bigquery.dataEditor"
   member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
@@ -72,21 +75,21 @@ resource "google_project_iam_member" "bigquery_job_user" {
 
 # Cloud Storage: scoped to RAG and Artifacts buckets (objectUser: read + write) when provided
 resource "google_storage_bucket_iam_member" "rag_bucket_user" {
-  count  = var.rag_bucket_name != "" ? 1 : 0
+  count  = local.has_rag_bucket ? 1 : 0
   bucket = var.rag_bucket_name
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
 resource "google_storage_bucket_iam_member" "artifacts_bucket_user" {
-  count  = var.artifacts_bucket_name != "" ? 1 : 0
+  count  = local.has_artifacts_bucket ? 1 : 0
   bucket = var.artifacts_bucket_name
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
 resource "google_project_iam_member" "storage_viewer" {
-  count   = var.rag_bucket_name == "" && var.artifacts_bucket_name == "" ? 1 : 0
+  count   = !local.has_rag_bucket && !local.has_artifacts_bucket ? 1 : 0
   project = var.project_id
   role    = "roles/storage.objectViewer"
   member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
@@ -111,6 +114,7 @@ resource "google_cloud_run_v2_service" "service" {
 
   template {
     service_account = google_service_account.cloudrun_sa.email
+    timeout         = var.request_timeout
 
     scaling {
       min_instance_count = var.min_instance_count
@@ -144,6 +148,8 @@ resource "google_cloud_run_v2_service" "service" {
           cpu    = var.cpu
           memory = var.memory
         }
+        cpu_idle          = var.cpu_idle
+        startup_cpu_boost = true
       }
 
       dynamic "env" {

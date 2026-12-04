@@ -3,7 +3,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
 }
@@ -18,15 +18,51 @@ resource "google_project_service" "kms" {
   disable_on_destroy         = false
 }
 
+resource "google_project_service" "storage" {
+  project                    = var.project_id
+  service                    = "storage.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+resource "google_project_service" "bigquery" {
+  project                    = var.project_id
+  service                    = "bigquery.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+resource "google_project_service" "artifactregistry" {
+  count                      = var.enable_artifact_registry_cmek ? 1 : 0
+  project                    = var.project_id
+  service                    = "artifactregistry.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+resource "google_project_service" "secretmanager" {
+  count                      = var.enable_secret_manager_cmek ? 1 : 0
+  project                    = var.project_id
+  service                    = "secretmanager.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
 # ------------------------------------------------------------------------------
-# Google-Managed Service Agents (GCS & BigQuery)
+# Google-Managed Service Agents (GCS, BigQuery, Artifact Registry, Secret Manager)
 # ------------------------------------------------------------------------------
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
 data "google_storage_project_service_account" "gcs_account" {
-  project = var.project_id
+  project    = var.project_id
+  depends_on = [google_project_service.storage]
 }
 
 data "google_bigquery_default_service_account" "bq_account" {
-  project = var.project_id
+  project    = var.project_id
+  depends_on = [google_project_service.bigquery]
 }
 
 # ------------------------------------------------------------------------------
@@ -66,6 +102,22 @@ resource "google_kms_crypto_key_iam_member" "bq_encrypter_decrypter" {
   crypto_key_id = google_kms_crypto_key.cmek_key.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${data.google_bigquery_default_service_account.bq_account.email}"
+}
+
+resource "google_kms_crypto_key_iam_member" "artifact_registry_encrypter_decrypter" {
+  count         = var.enable_artifact_registry_cmek ? 1 : 0
+  crypto_key_id = google_kms_crypto_key.cmek_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
+  depends_on    = [google_project_service.artifactregistry]
+}
+
+resource "google_kms_crypto_key_iam_member" "secret_manager_encrypter_decrypter" {
+  count         = var.enable_secret_manager_cmek ? 1 : 0
+  crypto_key_id = google_kms_crypto_key.cmek_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-secretmanager.iam.gserviceaccount.com"
+  depends_on    = [google_project_service.secretmanager]
 }
 
 resource "google_kms_crypto_key_iam_member" "additional_encrypter_decrypters" {

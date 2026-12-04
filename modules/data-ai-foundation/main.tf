@@ -1,9 +1,9 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.9.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0.0"
+      version = ">= 6.0.0"
     }
   }
 }
@@ -25,6 +25,13 @@ resource "google_project_service" "bigquery" {
   disable_on_destroy         = false
 }
 
+locals {
+  use_cmek                   = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+  suffix_part                = var.random_suffix != "" ? "-${var.random_suffix}" : ""
+  effective_rag_bucket       = var.rag_bucket_name != "" ? var.rag_bucket_name : "${var.project_id}-rag-docs${local.suffix_part}"
+  effective_artifacts_bucket = var.artifacts_bucket_name != "" ? var.artifacts_bucket_name : "${var.project_id}-ai-artifacts${local.suffix_part}"
+}
+
 # ------------------------------------------------------------------------------
 # BigQuery Lakehouse & Vector Store Dataset
 # ------------------------------------------------------------------------------
@@ -38,7 +45,7 @@ resource "google_bigquery_dataset" "ai_dataset" {
   delete_contents_on_destroy  = var.delete_contents_on_destroy
 
   dynamic "default_encryption_configuration" {
-    for_each = var.kms_key_name != "" ? [1] : []
+    for_each = local.use_cmek ? [1] : []
     content {
       kms_key_name = var.kms_key_name
     }
@@ -52,12 +59,6 @@ resource "google_bigquery_dataset" "ai_dataset" {
 # ------------------------------------------------------------------------------
 # Cloud Storage: RAG Document Store
 # ------------------------------------------------------------------------------
-locals {
-  suffix_part                = var.random_suffix != "" ? "-${var.random_suffix}" : ""
-  effective_rag_bucket       = var.rag_bucket_name != "" ? var.rag_bucket_name : "${var.project_id}-rag-docs${local.suffix_part}"
-  effective_artifacts_bucket = var.artifacts_bucket_name != "" ? var.artifacts_bucket_name : "${var.project_id}-ai-artifacts${local.suffix_part}"
-}
-
 resource "google_storage_bucket" "rag_documents" {
   name                        = local.effective_rag_bucket
   project                     = var.project_id
@@ -68,7 +69,7 @@ resource "google_storage_bucket" "rag_documents" {
   force_destroy               = var.force_destroy
 
   dynamic "encryption" {
-    for_each = var.kms_key_name != "" ? [1] : []
+    for_each = local.use_cmek ? [1] : []
     content {
       default_kms_key_name = var.kms_key_name
     }
@@ -114,7 +115,7 @@ resource "google_storage_bucket" "ai_artifacts" {
   force_destroy               = var.force_destroy
 
   dynamic "encryption" {
-    for_each = var.kms_key_name != "" ? [1] : []
+    for_each = local.use_cmek ? [1] : []
     content {
       default_kms_key_name = var.kms_key_name
     }
@@ -153,6 +154,16 @@ resource "google_storage_bucket" "ai_artifacts" {
     condition {
       age        = 180
       with_state = "LIVE"
+    }
+  }
+
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      num_newer_versions = 3
+      with_state         = "ARCHIVED"
     }
   }
 
