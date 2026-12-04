@@ -39,7 +39,7 @@ The following production gotchas were discovered through real failures and must 
    - *Rule*: Always reference `projects/${data.google_project.project.number}` in `google_billing_budget`.
 2. **Cloud Armor WAF Blocking PDF Uploads (`modules/security-waf`)**:
    - *Gotcha*: Raw PDF binary streams trip OWASP CRS `xss-v33-stable` and `protocolattack-v33-stable` body inspection rules with HTTP `403 body_denied_by_security_policy`.
-   - *Rule*: Always prepend the `excluded_upload_paths` CEL exclusion (`!(request.path.startsWith('/api/documents/upload')) && ...`) to OWASP rules.
+   - *Rule*: Always prepend the `excluded_upload_paths` exact POST CEL exclusion (`!(request.method == 'POST' && (request.path == '/api/documents/upload')) && ...`) strictly to body-sensitive OWASP rules (`xss-v33-stable` and `protocolattack-v33-stable`), never via `startsWith` or across all 8 OWASP rules.
 3. **Backup & DR `google-beta` Provider (`versions.tf`)**:
    - *Gotcha*: `modules/backup-dr` uses `provider = google-beta`. Without an explicit `provider "google-beta"` block configured with `user_project_override = true` and `billing_project`, enabling `enable_backup_dr = true` fails on Argolis.
 

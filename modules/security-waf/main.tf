@@ -9,7 +9,9 @@ terraform {
 }
 
 locals {
-  upload_path_exclusion = length(var.excluded_upload_paths) > 0 ? "!(${join(" || ", [for p in var.excluded_upload_paths : "request.path.startsWith('${p}')"])}) && " : ""
+  # Scope PDF upload body exclusions strictly to exact POST paths (never prefix-matched
+  # or applied to GET/headers/other OWASP rules) to prevent WAF bypasses.
+  upload_path_exclusion = length(var.excluded_upload_paths) > 0 ? "!(request.method == 'POST' && (${join(" || ", [for p in var.excluded_upload_paths : "request.path == '${p}'"])})) && " : ""
 }
 
 # ------------------------------------------------------------------------------
@@ -55,10 +57,11 @@ resource "google_compute_security_policy" "waf_policy" {
   #
   # Two cross-cutting adjustments are applied to every rule below:
   #
-  #  1. Path exclusion for /api/documents/upload. Cloud Armor inspects request
-  #     bodies, and the binary content of an uploaded PDF reliably trips the XSS
-  #     and protocol-attack signatures. Without this exclusion every document
-  #     upload is rejected with a 403 (body_denied_by_security_policy).
+  #  1. Exact POST path exclusion for /api/documents/upload on body-sensitive
+  #     rules only (XSS 2001 & Protocol Attack 2005). Cloud Armor inspects request
+  #     bodies, and the binary content of an uploaded PDF reliably trips those two
+  #     signatures. SQLi, LFI, RFI, RCE, Scanner Detection, and Session Fixation
+  #     remain active on all paths and HTTP methods.
   #
   #  2. SQLi (2000) and XSS (2001) default to preview mode (enforce_sqli_xss = false)
   #     to avoid false positives on IAP session cookies and redirect tokens during demos.
@@ -67,14 +70,14 @@ resource "google_compute_security_policy" "waf_policy" {
   # ----------------------------------------------------------------------------
   dynamic "rule" {
     for_each = var.enable_owasp_rules ? [
-      { priority = "2000", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('sqli-v33-stable', ['owasp-crs-v030301-id942420-sqli', 'owasp-crs-v030301-id942421-sqli', 'owasp-crs-v030301-id942430-sqli', 'owasp-crs-v030301-id942431-sqli', 'owasp-crs-v030301-id942432-sqli'])", desc = "OWASP CRS: SQL Injection protection", preview = var.preview_mode || !var.enforce_sqli_xss },
+      { priority = "2000", expr = "evaluatePreconfiguredExpr('sqli-v33-stable', ['owasp-crs-v030301-id942420-sqli', 'owasp-crs-v030301-id942421-sqli', 'owasp-crs-v030301-id942430-sqli', 'owasp-crs-v030301-id942431-sqli', 'owasp-crs-v030301-id942432-sqli'])", desc = "OWASP CRS: SQL Injection protection", preview = var.preview_mode || !var.enforce_sqli_xss },
       { priority = "2001", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('xss-v33-stable')", desc = "OWASP CRS: Cross-Site Scripting (XSS) protection", preview = var.preview_mode || !var.enforce_sqli_xss },
-      { priority = "2002", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('lfi-v33-stable')", desc = "OWASP CRS: Local File Inclusion (LFI) protection", preview = var.preview_mode },
-      { priority = "2003", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('rfi-v33-stable')", desc = "OWASP CRS: Remote File Inclusion (RFI) protection", preview = var.preview_mode },
-      { priority = "2004", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('rce-v33-stable')", desc = "OWASP CRS: Remote Code Execution (RCE) protection", preview = var.preview_mode },
+      { priority = "2002", expr = "evaluatePreconfiguredExpr('lfi-v33-stable')", desc = "OWASP CRS: Local File Inclusion (LFI) protection", preview = var.preview_mode },
+      { priority = "2003", expr = "evaluatePreconfiguredExpr('rfi-v33-stable')", desc = "OWASP CRS: Remote File Inclusion (RFI) protection", preview = var.preview_mode },
+      { priority = "2004", expr = "evaluatePreconfiguredExpr('rce-v33-stable')", desc = "OWASP CRS: Remote Code Execution (RCE) protection", preview = var.preview_mode },
       { priority = "2005", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('protocolattack-v33-stable')", desc = "OWASP CRS: Protocol Attack protection", preview = var.preview_mode },
-      { priority = "2006", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('scannerdetection-v33-stable')", desc = "OWASP CRS: Security Scanner Detection", preview = var.preview_mode },
-      { priority = "2007", expr = "${local.upload_path_exclusion}evaluatePreconfiguredExpr('sessionfixation-v33-stable')", desc = "OWASP CRS: Session Fixation protection", preview = var.preview_mode }
+      { priority = "2006", expr = "evaluatePreconfiguredExpr('scannerdetection-v33-stable')", desc = "OWASP CRS: Security Scanner Detection", preview = var.preview_mode },
+      { priority = "2007", expr = "evaluatePreconfiguredExpr('sessionfixation-v33-stable')", desc = "OWASP CRS: Session Fixation protection", preview = var.preview_mode }
     ] : []
 
     content {

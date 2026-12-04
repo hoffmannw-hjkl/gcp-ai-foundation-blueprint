@@ -7,6 +7,15 @@ spec:
   securityPolicy:
     # Remplacez par le nom de la politique WAF créée par Terraform
     name: "ai-demo-xxxx-waf-policy"
+  iap:
+    enabled: true
+    oauthclientCredentials:
+      # Secret Kubernetes contenant client_id et client_secret OAuth2 pour IAP
+      secretName: iap-oauth-client-secret
+  healthCheck:
+    type: HTTP
+    requestPath: /healthz
+    port: 8080
   timeoutSec: 300
   connectionDraining:
     drainingTimeoutSec: 60

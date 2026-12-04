@@ -73,3 +73,44 @@ variable "gke_backup_delete_lock_days" {
     error_message = "gke_backup_delete_lock_days must be between 0 and 365 days."
   }
 }
+
+variable "gke_backup_retention_locked" {
+  description = "Irrevocably lock the Backup for GKE retention_policy so delete lock and retention periods cannot be lowered (set true for Profile B production)."
+  type        = bool
+  default     = false
+}
+
+variable "vault_effective_time" {
+  description = "Optional RFC3339 timestamp after which the Backup Vault minimum enforced retention becomes irrevocable (WORM lock). Set for production compliance; leave null in ephemeral sandboxes."
+  type        = string
+  default     = null
+}
+
+variable "vault_access_restriction" {
+  description = "Access restriction enforced on Backup Vaults (WITHIN_PROJECT, WITHIN_ORGANIZATION, UNRESTRICTED, or WITHIN_ORG_BUT_UNRESTRICTED_FOR_BA)."
+  type        = string
+  default     = "WITHIN_PROJECT"
+
+  validation {
+    condition     = contains(["WITHIN_PROJECT", "WITHIN_ORGANIZATION", "UNRESTRICTED", "WITHIN_ORG_BUT_UNRESTRICTED_FOR_BA"], var.vault_access_restriction)
+    error_message = "vault_access_restriction must be WITHIN_PROJECT, WITHIN_ORGANIZATION, UNRESTRICTED, or WITHIN_ORG_BUT_UNRESTRICTED_FOR_BA."
+  }
+}
+
+variable "vault_force_update" {
+  description = "Allow forced updates on Backup Vault properties (default false for immutable production safety)."
+  type        = bool
+  default     = false
+}
+
+variable "kms_key_name" {
+  description = "Optional regional Cloud KMS CryptoKey ID (CMEK) to encrypt Backup for GKE backups (including Kubernetes Secrets)."
+  type        = string
+  default     = ""
+}
+
+variable "enable_cmek" {
+  description = "Explicitly toggle CMEK encryption block on Backup for GKE (avoids unknown-at-plan-time for_each errors when kms_key_name comes from a managed KMS module)."
+  type        = bool
+  default     = null
+}

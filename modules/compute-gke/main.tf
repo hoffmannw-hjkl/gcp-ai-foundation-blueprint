@@ -88,7 +88,7 @@ locals {
   has_artifacts_bucket = var.enable_artifacts_bucket_iam != null ? var.enable_artifacts_bucket_iam : (var.artifacts_bucket_name != "")
 }
 
-# 2. BigQuery Data Editor & Job User (for vector store & analytics)
+# 2. BigQuery Data Editor (strictly resource-scoped; never granted project-wide) & Job User
 resource "google_bigquery_dataset_iam_member" "dataset_editor" {
   count      = local.has_dataset ? 1 : 0
   project    = var.project_id
@@ -97,20 +97,13 @@ resource "google_bigquery_dataset_iam_member" "dataset_editor" {
   member     = "serviceAccount:${google_service_account.workload_sa.email}"
 }
 
-resource "google_project_iam_member" "bigquery_editor" {
-  count   = !local.has_dataset ? 1 : 0
-  project = var.project_id
-  role    = "roles/bigquery.dataEditor"
-  member  = "serviceAccount:${google_service_account.workload_sa.email}"
-}
-
 resource "google_project_iam_member" "bigquery_job_user" {
   project = var.project_id
   role    = "roles/bigquery.jobUser"
   member  = "serviceAccount:${google_service_account.workload_sa.email}"
 }
 
-# 3. Cloud Storage Access (RAG document embeddings & model artifacts)
+# 3. Cloud Storage Access (strictly bucket-scoped; never granted project-wide to protect tfstate buckets)
 resource "google_storage_bucket_iam_member" "rag_bucket_user" {
   count  = local.has_rag_bucket ? 1 : 0
   bucket = var.rag_bucket_name
@@ -124,14 +117,6 @@ resource "google_storage_bucket_iam_member" "artifacts_bucket_user" {
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.workload_sa.email}"
 }
-
-resource "google_project_iam_member" "storage_object_viewer" {
-  count   = !local.has_rag_bucket && !local.has_artifacts_bucket ? 1 : 0
-  project = var.project_id
-  role    = "roles/storage.objectViewer"
-  member  = "serviceAccount:${google_service_account.workload_sa.email}"
-}
-
 
 # 4. Observability: Cloud Logging & Monitoring
 resource "google_project_iam_member" "log_writer" {

@@ -48,6 +48,14 @@ resource "google_project_service" "secretmanager" {
   disable_on_destroy         = false
 }
 
+resource "google_project_service" "gkebackup" {
+  count                      = var.enable_gke_backup_cmek ? 1 : 0
+  project                    = var.project_id
+  service                    = "gkebackup.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
 # ------------------------------------------------------------------------------
 # Google-Managed Service Agents (GCS, BigQuery, Artifact Registry, Secret Manager)
 # ------------------------------------------------------------------------------
@@ -118,6 +126,14 @@ resource "google_kms_crypto_key_iam_member" "secret_manager_encrypter_decrypter"
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-secretmanager.iam.gserviceaccount.com"
   depends_on    = [google_project_service.secretmanager]
+}
+
+resource "google_kms_crypto_key_iam_member" "gke_backup_encrypter_decrypter" {
+  count         = var.enable_gke_backup_cmek ? 1 : 0
+  crypto_key_id = google_kms_crypto_key.cmek_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-gkebackup.iam.gserviceaccount.com"
+  depends_on    = [google_project_service.gkebackup]
 }
 
 resource "google_kms_crypto_key_iam_member" "additional_encrypter_decrypters" {

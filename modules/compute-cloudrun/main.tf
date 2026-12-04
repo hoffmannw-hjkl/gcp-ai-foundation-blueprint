@@ -51,7 +51,7 @@ resource "google_project_iam_member" "aiplatform_user" {
   member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
-# BigQuery: scoped to dataset when provided, otherwise project fallback
+# BigQuery: strictly dataset-scoped when provided (never project-wide to protect audit log datasets)
 resource "google_bigquery_dataset_iam_member" "dataset_editor" {
   count      = local.has_dataset ? 1 : 0
   project    = var.project_id
@@ -60,20 +60,13 @@ resource "google_bigquery_dataset_iam_member" "dataset_editor" {
   member     = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
-resource "google_project_iam_member" "bigquery_editor" {
-  count   = !local.has_dataset ? 1 : 0
-  project = var.project_id
-  role    = "roles/bigquery.dataEditor"
-  member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
-}
-
 resource "google_project_iam_member" "bigquery_job_user" {
   project = var.project_id
   role    = "roles/bigquery.jobUser"
   member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
-# Cloud Storage: scoped to RAG and Artifacts buckets (objectUser: read + write) when provided
+# Cloud Storage: strictly bucket-scoped when provided (never project-wide to protect tfstate buckets)
 resource "google_storage_bucket_iam_member" "rag_bucket_user" {
   count  = local.has_rag_bucket ? 1 : 0
   bucket = var.rag_bucket_name
@@ -86,13 +79,6 @@ resource "google_storage_bucket_iam_member" "artifacts_bucket_user" {
   bucket = var.artifacts_bucket_name
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.cloudrun_sa.email}"
-}
-
-resource "google_project_iam_member" "storage_viewer" {
-  count   = !local.has_rag_bucket && !local.has_artifacts_bucket ? 1 : 0
-  project = var.project_id
-  role    = "roles/storage.objectViewer"
-  member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
 resource "google_project_iam_member" "log_writer" {

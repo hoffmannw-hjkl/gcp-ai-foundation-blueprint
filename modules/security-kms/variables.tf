@@ -55,6 +55,12 @@ variable "enable_secret_manager_cmek" {
   default     = false
 }
 
+variable "enable_gke_backup_cmek" {
+  description = "Grant roles/cloudkms.cryptoKeyEncrypterDecrypter to the Backup for GKE Google-managed service agent."
+  type        = bool
+  default     = false
+}
+
 variable "additional_encrypter_decrypter_members" {
   description = "Optional map of additional IAM members (keyed by static label) granted roles/cloudkms.cryptoKeyEncrypterDecrypter on the CMEK key."
   type        = map(string)

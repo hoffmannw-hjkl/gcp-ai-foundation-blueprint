@@ -169,3 +169,31 @@ run "reject_invalid_project_id" {
     var.project_id,
   ]
 }
+
+run "reject_vpc_sc_without_access_policy_id" {
+  command = plan
+
+  variables {
+    project_id           = "test-ai-project-01"
+    enable_ai_governance = true
+    enable_vpc_sc        = true
+    access_policy_id     = ""
+  }
+
+  expect_failures = [
+    var.access_policy_id,
+  ]
+}
+
+run "reject_cel_injection_in_excluded_upload_paths" {
+  command = plan
+
+  variables {
+    project_id            = "test-ai-project-01"
+    excluded_upload_paths = ["/api/documents/upload') || true || ('"]
+  }
+
+  expect_failures = [
+    var.excluded_upload_paths,
+  ]
+}

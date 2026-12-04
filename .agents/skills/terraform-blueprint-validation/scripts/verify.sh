@@ -36,8 +36,8 @@ done
 echo "✅ Static validation passed."
 
 echo "🔍 [2/4] Static Security & Hygiene Audit (IAM, GCS, WORM, CMEK, GTM links)..."
-if grep -rnE 'allow_unauthenticated\s*=\s*true' examples/ modules/ >/dev/null 2>&1; then
-  echo "❌ Public unauthenticated Cloud Run exposure detected in examples/ or modules/"
+if grep -rnE '(allow_unauthenticated[[:space:]]*=[[:space:]]*true|--allow-unauthenticated)' examples/ modules/ scripts/ >/dev/null 2>&1; then
+  echo "❌ Public unauthenticated Cloud Run exposure detected in examples/, modules/, or scripts/"
   exit 1
 fi
 if ! grep -q 'backup_minimum_enforced_retention_duration' modules/backup-dr/main.tf; then

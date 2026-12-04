@@ -154,7 +154,7 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
   parent                    = "accessPolicies/${var.access_policy_id}"
   name                      = "accessPolicies/${var.access_policy_id}/servicePerimeters/${replace(var.vpc_sc_perimeter_name, "-", "_")}"
   title                     = var.vpc_sc_perimeter_title
-  description               = "VPC Service Controls perimeter protecting Vertex AI, BigQuery, GCS, Secret Manager, and Artifact Registry."
+  description               = "VPC Service Controls perimeter protecting Vertex AI, BigQuery, GCS, Secret Manager, Artifact Registry, Cloud KMS, Discovery Engine, Model Armor, and Cloud Logging."
   perimeter_type            = "PERIMETER_TYPE_REGULAR"
   use_explicit_dry_run_spec = var.vpc_sc_dry_run
 
@@ -166,7 +166,7 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
       restricted_services = var.vpc_sc_restricted_services
       vpc_accessible_services {
         enable_restriction = true
-        allowed_services   = ["RESTRICTED-SERVICES"]
+        allowed_services   = var.vpc_sc_vpc_accessible_services
       }
     }
   }
@@ -179,7 +179,7 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
       restricted_services = var.vpc_sc_restricted_services
       vpc_accessible_services {
         enable_restriction = true
-        allowed_services   = ["RESTRICTED-SERVICES"]
+        allowed_services   = var.vpc_sc_vpc_accessible_services
       }
     }
   }

@@ -41,11 +41,9 @@ resource "google_project_iam_member" "metric_writer" {
   member  = "serviceAccount:${google_service_account.bastion_sa.email}"
 }
 
-resource "google_project_iam_member" "container_developer" {
-  project = var.project_id
-  role    = "roles/container.developer"
-  member  = "serviceAccount:${google_service_account.bastion_sa.email}"
-}
+# Note: Do NOT grant roles/container.developer (or any GKE admin/workload role) to
+# bastion_sa. Human operators authenticate to GKE with their own IAM identities via
+# OS Login / gcloud auth login so audit attribution and least privilege are preserved.
 
 # ------------------------------------------------------------------------------
 # Private Bastion VM (Argolis Compliant: Zero External IP, OS Login Enforced)
@@ -109,7 +107,10 @@ resource "google_compute_instance" "bastion" {
   EOT
 
   service_account {
-    email  = google_service_account.bastion_sa.email
-    scopes = ["cloud-platform"]
+    email = google_service_account.bastion_sa.email
+    scopes = [
+      "https://www.googleapis.com/auth/logging.write",
+      "https://www.googleapis.com/auth/monitoring.write",
+    ]
   }
 }

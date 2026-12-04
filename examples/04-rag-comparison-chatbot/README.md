@@ -48,13 +48,16 @@ go run main.go
 # 1. Build de l'image Docker sur Artifact Registry
 gcloud builds submit --tag "europe-west1-docker.pkg.dev/${GCP_PROJECT}/ai-demo-repo/rag-chatbot:latest" .
 
-# 2. Déploiement Serverless
+# 2. Déploiement Serverless (Zero Trust : authentification IAM / IAP obligatoire)
 gcloud run deploy rag-comparison-demo \
   --image "europe-west1-docker.pkg.dev/${GCP_PROJECT}/ai-demo-repo/rag-chatbot:latest" \
   --region europe-west1 \
   --platform managed \
-  --allow-unauthenticated \
-  --set-env-vars "GCP_PROJECT=${GCP_PROJECT},GCP_REGION=europe-west1,GEMINI_MODEL=gemini-3.8-flash"
+  --no-allow-unauthenticated \
+  --set-env-vars "GCP_PROJECT=${GCP_PROJECT},GCP_REGION=europe-west1,GEMINI_MODEL=gemini-3.8-flash,IAP_AUDIENCE=/projects/<PROJECT_NUMBER>/global/backendServices/<BACKEND_SERVICE_ID>"
+
+# Optionnel : pour un accès local sécurisé derrière IAM sans exposition publique,
+# utilisez le proxy loopback (127.0.0.1:8085) avec TARGET_URL=https://<votre-service>.a.run.app python3 proxy.py
 ```
 
 ---

@@ -182,9 +182,14 @@ module "backup_dr" {
   daily_retention_days        = var.backup_daily_retention_days
   weekly_retention_weeks      = var.backup_weekly_retention_weeks
   enable_geo_vault            = var.enable_geo_dr_vault
+  vault_effective_time        = var.backup_vault_effective_time
+  vault_access_restriction    = var.backup_vault_access_restriction
   enable_gke_workload_backup  = var.enable_gke
   gke_cluster_id              = var.enable_gke ? module.gke[0].cluster_id : ""
   gke_backup_delete_lock_days = var.gke_backup_delete_lock_days
+  gke_backup_retention_locked = var.gke_backup_retention_locked != null ? var.gke_backup_retention_locked : (var.deletion_protection && var.gke_backup_delete_lock_days > 0)
+  enable_cmek                 = local.enable_cmek
+  kms_key_name                = local.effective_kms_key_name
 }
 
 # 10. Artifact Registry (Optional: Regional Docker Registry with Cleanup Policies)
@@ -212,6 +217,7 @@ module "security_kms" {
   rotation_period               = var.kms_rotation_period
   enable_artifact_registry_cmek = var.enable_artifact_registry
   enable_secret_manager_cmek    = var.enable_ai_governance
+  enable_gke_backup_cmek        = var.enable_backup_dr && var.enable_gke
   labels                        = var.labels
 }
 

@@ -91,9 +91,14 @@ variable "enable_vpc_sc" {
 }
 
 variable "access_policy_id" {
-  description = "Numeric Access Context Manager policy ID for VPC Service Controls. Leave empty in Argolis demos without Org Admin."
+  description = "Numeric Access Context Manager policy ID for VPC Service Controls (required when enable_vpc_sc = true). Leave empty in Argolis demos without Org Admin."
   type        = string
   default     = ""
+
+  validation {
+    condition     = !var.enable_vpc_sc || trimspace(var.access_policy_id) != ""
+    error_message = "access_policy_id must be non-empty when enable_vpc_sc is true so the VPC-SC perimeter is never silently skipped."
+  }
 }
 
 variable "vpc_sc_perimeter_name" {
@@ -123,6 +128,23 @@ variable "vpc_sc_restricted_services" {
     "storage.googleapis.com",
     "secretmanager.googleapis.com",
     "artifactregistry.googleapis.com",
+    "cloudkms.googleapis.com",
+    "discoveryengine.googleapis.com",
+    "modelarmor.googleapis.com",
+    "logging.googleapis.com",
+  ]
+}
+
+variable "vpc_sc_vpc_accessible_services" {
+  description = "Services reachable from inside the VPC when vpc_accessible_services restriction is enabled (includes RESTRICTED-SERVICES plus core runtime control-plane & observability APIs to avoid enforced-mode self-lockout)."
+  type        = list(string)
+  default = [
+    "RESTRICTED-SERVICES",
+    "monitoring.googleapis.com",
+    "container.googleapis.com",
+    "run.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
   ]
 }
 

@@ -79,9 +79,14 @@ variable "waf_enforce_sqli_xss" {
 }
 
 variable "excluded_upload_paths" {
-  description = "List of URL path prefixes excluded from Cloud Armor OWASP body inspection to prevent false positives on document/PDF uploads."
+  description = "List of exact POST URL paths excluded from Cloud Armor OWASP XSS/Protocol-Attack body inspection to prevent false positives on binary PDF/document uploads."
   type        = list(string)
   default     = ["/api/documents/upload"]
+
+  validation {
+    condition     = alltrue([for p in var.excluded_upload_paths : can(regex("^/[a-zA-Z0-9/_-]+$", p))])
+    error_message = "Each excluded upload path must start with '/' and contain only alphanumeric characters, '/', '_', or '-'."
+  }
 }
 
 variable "enable_observability" {
@@ -192,6 +197,29 @@ variable "gke_backup_delete_lock_days" {
   }
 }
 
+variable "gke_backup_retention_locked" {
+  description = "Irrevocably lock the Backup for GKE retention policy (when null, automatically enabled if deletion_protection = true and gke_backup_delete_lock_days > 0)."
+  type        = bool
+  default     = null
+}
+
+variable "backup_vault_effective_time" {
+  description = "Optional RFC3339 timestamp after which Backup Vault WORM minimum retention becomes irrevocable (recommended for production, leave null in ephemeral sandboxes)."
+  type        = string
+  default     = null
+}
+
+variable "backup_vault_access_restriction" {
+  description = "Access restriction on Backup Vaults (WITHIN_PROJECT, WITHIN_ORGANIZATION, UNRESTRICTED, or WITHIN_ORG_BUT_UNRESTRICTED_FOR_BA)."
+  type        = string
+  default     = "WITHIN_PROJECT"
+
+  validation {
+    condition     = contains(["WITHIN_PROJECT", "WITHIN_ORGANIZATION", "UNRESTRICTED", "WITHIN_ORG_BUT_UNRESTRICTED_FOR_BA"], var.backup_vault_access_restriction)
+    error_message = "backup_vault_access_restriction must be WITHIN_PROJECT, WITHIN_ORGANIZATION, UNRESTRICTED, or WITHIN_ORG_BUT_UNRESTRICTED_FOR_BA."
+  }
+}
+
 variable "deletion_protection" {
   description = "Enable deletion protection on stateful compute and data resources (recommended false for demos/sandboxes, true for production)."
   type        = bool
@@ -246,9 +274,14 @@ variable "enable_vpc_sc" {
 }
 
 variable "access_policy_id" {
-  description = "Numeric Access Context Manager policy ID for VPC Service Controls (leave empty in Argolis sandboxes without Org Admin)."
+  description = "Numeric Access Context Manager policy ID for VPC Service Controls (required when enable_vpc_sc = true; leave empty in Argolis sandboxes without Org Admin)."
   type        = string
   default     = ""
+
+  validation {
+    condition     = !var.enable_vpc_sc || trimspace(var.access_policy_id) != ""
+    error_message = "access_policy_id must be a non-empty numeric Access Context Manager policy ID when enable_vpc_sc is true."
+  }
 }
 
 
