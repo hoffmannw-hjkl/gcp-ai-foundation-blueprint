@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/google"
       version = ">= 6.0.0"
     }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = ">= 6.0.0"
+    }
   }
 }
 
@@ -56,13 +60,25 @@ resource "google_project_service" "gkebackup" {
   disable_on_destroy         = false
 }
 
-# ------------------------------------------------------------------------------
-# Google-Managed Service Agents (GCS, BigQuery, Artifact Registry, Secret Manager)
-# ------------------------------------------------------------------------------
-data "google_project" "current" {
-  project_id = var.project_id
+resource "google_project_service" "container" {
+  count                      = var.enable_gke_cmek ? 1 : 0
+  project                    = var.project_id
+  service                    = "container.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
 }
 
+resource "google_project_service" "run" {
+  count                      = var.enable_cloudrun_cmek ? 1 : 0
+  project                    = var.project_id
+  service                    = "run.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+# ------------------------------------------------------------------------------
+# Google-Managed Service Agents (Provisioned Deterministically via Service Identity)
+# ------------------------------------------------------------------------------
 data "google_storage_project_service_account" "gcs_account" {
   project    = var.project_id
   depends_on = [google_project_service.storage]
@@ -71,6 +87,46 @@ data "google_storage_project_service_account" "gcs_account" {
 data "google_bigquery_default_service_account" "bq_account" {
   project    = var.project_id
   depends_on = [google_project_service.bigquery]
+}
+
+resource "google_project_service_identity" "artifactregistry_sa" {
+  provider   = google-beta
+  count      = var.enable_artifact_registry_cmek ? 1 : 0
+  project    = var.project_id
+  service    = "artifactregistry.googleapis.com"
+  depends_on = [google_project_service.artifactregistry]
+}
+
+resource "google_project_service_identity" "secretmanager_sa" {
+  provider   = google-beta
+  count      = var.enable_secret_manager_cmek ? 1 : 0
+  project    = var.project_id
+  service    = "secretmanager.googleapis.com"
+  depends_on = [google_project_service.secretmanager]
+}
+
+resource "google_project_service_identity" "gkebackup_sa" {
+  provider   = google-beta
+  count      = var.enable_gke_backup_cmek ? 1 : 0
+  project    = var.project_id
+  service    = "gkebackup.googleapis.com"
+  depends_on = [google_project_service.gkebackup]
+}
+
+resource "google_project_service_identity" "container_sa" {
+  provider   = google-beta
+  count      = var.enable_gke_cmek ? 1 : 0
+  project    = var.project_id
+  service    = "container.googleapis.com"
+  depends_on = [google_project_service.container]
+}
+
+resource "google_project_service_identity" "run_sa" {
+  provider   = google-beta
+  count      = var.enable_cloudrun_cmek ? 1 : 0
+  project    = var.project_id
+  service    = "run.googleapis.com"
+  depends_on = [google_project_service.run]
 }
 
 # ------------------------------------------------------------------------------
@@ -85,11 +141,12 @@ resource "google_kms_key_ring" "keyring" {
 }
 
 resource "google_kms_crypto_key" "cmek_key" {
-  name            = var.key_name
-  key_ring        = google_kms_key_ring.keyring.id
-  purpose         = "ENCRYPT_DECRYPT"
-  rotation_period = var.rotation_period
-  labels          = var.labels
+  name                       = var.key_name
+  key_ring                   = google_kms_key_ring.keyring.id
+  purpose                    = "ENCRYPT_DECRYPT"
+  rotation_period            = var.rotation_period
+  destroy_scheduled_duration = var.destroy_scheduled_duration
+  labels                     = var.labels
 
   version_template {
     algorithm        = "GOOGLE_SYMMETRIC_ENCRYPTION"
@@ -116,24 +173,35 @@ resource "google_kms_crypto_key_iam_member" "artifact_registry_encrypter_decrypt
   count         = var.enable_artifact_registry_cmek ? 1 : 0
   crypto_key_id = google_kms_crypto_key.cmek_key.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
-  depends_on    = [google_project_service.artifactregistry]
+  member        = "serviceAccount:${google_project_service_identity.artifactregistry_sa[0].email}"
 }
 
 resource "google_kms_crypto_key_iam_member" "secret_manager_encrypter_decrypter" {
   count         = var.enable_secret_manager_cmek ? 1 : 0
   crypto_key_id = google_kms_crypto_key.cmek_key.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-secretmanager.iam.gserviceaccount.com"
-  depends_on    = [google_project_service.secretmanager]
+  member        = "serviceAccount:${google_project_service_identity.secretmanager_sa[0].email}"
 }
 
 resource "google_kms_crypto_key_iam_member" "gke_backup_encrypter_decrypter" {
   count         = var.enable_gke_backup_cmek ? 1 : 0
   crypto_key_id = google_kms_crypto_key.cmek_key.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-gkebackup.iam.gserviceaccount.com"
-  depends_on    = [google_project_service.gkebackup]
+  member        = "serviceAccount:${google_project_service_identity.gkebackup_sa[0].email}"
+}
+
+resource "google_kms_crypto_key_iam_member" "gke_encrypter_decrypter" {
+  count         = var.enable_gke_cmek ? 1 : 0
+  crypto_key_id = google_kms_crypto_key.cmek_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:${google_project_service_identity.container_sa[0].email}"
+}
+
+resource "google_kms_crypto_key_iam_member" "cloudrun_encrypter_decrypter" {
+  count         = var.enable_cloudrun_cmek ? 1 : 0
+  crypto_key_id = google_kms_crypto_key.cmek_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:${google_project_service_identity.run_sa[0].email}"
 }
 
 resource "google_kms_crypto_key_iam_member" "additional_encrypter_decrypters" {

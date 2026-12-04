@@ -175,3 +175,15 @@ variable "deletion_protection" {
   default     = false
 }
 
+variable "kms_key_name" {
+  description = "Optional Cloud KMS CryptoKey ID (CMEK) for encrypting the Cloud Run revision container image (template.encryption_key)."
+  type        = string
+  default     = ""
+}
+
+variable "enable_cmek" {
+  description = "Explicitly toggle Cloud Run CMEK encryption (avoids unknown-at-plan-time expressions when kms_key_name comes from a managed KMS module)."
+  type        = bool
+  default     = null
+}
+

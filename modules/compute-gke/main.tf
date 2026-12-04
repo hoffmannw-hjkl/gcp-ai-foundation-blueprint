@@ -55,6 +55,14 @@ resource "google_container_cluster" "cluster" {
     }
   }
 
+  dynamic "database_encryption" {
+    for_each = local.use_cmek ? [1] : []
+    content {
+      state    = "ENCRYPTED"
+      key_name = var.kms_key_name
+    }
+  }
+
   timeouts {
     create = "60m"
     update = "30m"
@@ -83,6 +91,7 @@ resource "google_project_iam_member" "aiplatform_user" {
 }
 
 locals {
+  use_cmek             = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
   has_dataset          = var.enable_dataset_iam != null ? var.enable_dataset_iam : (var.dataset_id != "")
   has_rag_bucket       = var.enable_rag_bucket_iam != null ? var.enable_rag_bucket_iam : (var.rag_bucket_name != "")
   has_artifacts_bucket = var.enable_artifacts_bucket_iam != null ? var.enable_artifacts_bucket_iam : (var.artifacts_bucket_name != "")

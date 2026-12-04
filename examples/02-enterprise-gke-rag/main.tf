@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/google"
       version = ">= 6.0.0"
     }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = ">= 6.0.0"
+    }
     random = {
       source  = "hashicorp/random"
       version = ">= 3.5.0"
@@ -13,6 +17,13 @@ terraform {
 }
 
 provider "google" {
+  project               = var.project_id
+  region                = var.region
+  user_project_override = true
+  billing_project       = var.project_id
+}
+
+provider "google-beta" {
   project               = var.project_id
   region                = var.region
   user_project_override = true
@@ -43,6 +54,8 @@ module "networking" {
   pods_cidr                     = "10.20.0.0/16"
   services_cidr_name            = "gke-services"
   services_cidr                 = "10.30.0.0/20"
+  enable_firewall_logs          = true
+  create_iap_firewall_rule      = false
   enable_private_service_access = true
 }
 
@@ -70,6 +83,7 @@ module "security_kms" {
   key_name                      = "${local.name_prefix}-cmek"
   enable_artifact_registry_cmek = true
   enable_secret_manager_cmek    = var.enable_ai_governance
+  enable_gke_cmek               = true
 }
 
 module "data_ai" {
@@ -94,22 +108,34 @@ module "gke" {
   subnet_id                     = module.networking.subnet_id
   pods_secondary_range_name     = module.networking.pods_secondary_range_name
   services_secondary_range_name = module.networking.services_secondary_range_name
-  dataset_id                    = module.data_ai.dataset_id
-  rag_bucket_name               = module.data_ai.rag_bucket_name
-  artifacts_bucket_name         = module.data_ai.artifacts_bucket_name
-  enable_dataset_iam            = true
-  enable_rag_bucket_iam         = true
-  enable_artifacts_bucket_iam   = true
-  deletion_protection           = false
+  enable_private_endpoint       = true
+  master_authorized_cidr_blocks = [
+    {
+      cidr_block   = module.networking.subnet_cidr
+      display_name = "Enterprise AI Private Subnet"
+    }
+  ]
+  enable_cmek                 = var.enable_kms
+  kms_key_name                = local.effective_kms_key_name
+  dataset_id                  = module.data_ai.dataset_id
+  rag_bucket_name             = module.data_ai.rag_bucket_name
+  artifacts_bucket_name       = module.data_ai.artifacts_bucket_name
+  enable_dataset_iam          = true
+  enable_rag_bucket_iam       = true
+  enable_artifacts_bucket_iam = true
+  deletion_protection         = var.deletion_protection
 }
 
 module "bastion" {
   source = "../../modules/bastion"
 
-  project_id   = var.project_id
-  zone         = var.zone
-  bastion_name = "${local.name_prefix}-bastion"
-  subnet_id    = module.networking.subnet_id
+  project_id               = var.project_id
+  zone                     = var.zone
+  bastion_name             = "${local.name_prefix}-bastion"
+  network_id               = module.networking.network_id
+  subnet_id                = module.networking.subnet_id
+  create_iap_firewall_rule = true
+  enable_firewall_logs     = true
 }
 
 module "observability" {
@@ -128,10 +154,11 @@ module "observability" {
 module "artifact_registry" {
   source = "../../modules/artifact-registry"
 
-  project_id    = var.project_id
-  region        = var.region
-  repository_id = "${local.name_prefix}-docker"
-  kms_key_name  = local.effective_kms_key_name
+  project_id     = var.project_id
+  region         = var.region
+  repository_id  = "${local.name_prefix}-docker"
+  kms_key_name   = local.effective_kms_key_name
+  immutable_tags = var.deletion_protection
   reader_members = {
     gke = "serviceAccount:${module.gke.workload_service_account_email}"
   }
@@ -147,6 +174,7 @@ module "ai_governance" {
   secret_id               = "${local.name_prefix}-app-config"
   enable_cmek             = var.enable_kms
   kms_key_name            = local.effective_kms_key_name
+  deletion_protection     = var.deletion_protection
   secret_accessor_members = {
     gke = "serviceAccount:${module.gke.workload_service_account_email}"
   }

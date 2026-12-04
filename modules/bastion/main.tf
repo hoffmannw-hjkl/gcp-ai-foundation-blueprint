@@ -114,3 +114,29 @@ resource "google_compute_instance" "bastion" {
     ]
   }
 }
+
+# ------------------------------------------------------------------------------
+# Identity-Based IAP SSH Firewall Rule (Service Account Targeted, No Network Tags)
+# ------------------------------------------------------------------------------
+resource "google_compute_firewall" "allow_iap_bastion" {
+  count       = var.create_iap_firewall_rule ? 1 : 0
+  name        = "${var.bastion_name}-allow-iap"
+  project     = var.project_id
+  network     = var.network_id
+  description = "Allow administrative SSH access to the bastion strictly via Google Identity-Aware Proxy (IAP) using SA targeting"
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges           = ["35.235.240.0/20"]
+  target_service_accounts = [google_service_account.bastion_sa.email]
+
+  dynamic "log_config" {
+    for_each = var.enable_firewall_logs ? [1] : []
+    content {
+      metadata = "INCLUDE_ALL_METADATA"
+    }
+  }
+}

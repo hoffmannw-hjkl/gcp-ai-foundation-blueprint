@@ -87,3 +87,21 @@ variable "enable_cloudrun_alerts" {
   default     = false
 }
 
+variable "restrict_default_access" {
+  description = "Authoritatively replace default BigQuery log dataset ACLs (removing projectReaders/projectWriters) using google_bigquery_dataset_iam_policy."
+  type        = bool
+  default     = true
+}
+
+variable "dataset_owner_members" {
+  description = "Additional IAM members granted roles/bigquery.dataOwner on the log dataset alongside projectOwner:<project_id> when restrict_default_access is true."
+  type        = list(string)
+  default     = []
+}
+
+variable "dataset_viewer_members" {
+  description = "Optional IAM members granted roles/bigquery.dataViewer on the log dataset when restrict_default_access is true."
+  type        = list(string)
+  default     = []
+}
+

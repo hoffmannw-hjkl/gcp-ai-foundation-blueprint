@@ -22,3 +22,8 @@ output "vpc_connector_id" {
   description = "The ID of the VPC Access Connector used by the service."
   value       = local.effective_connector_id
 }
+
+output "encryption_key" {
+  description = "Cloud KMS CryptoKey ID configured for Cloud Run revision container encryption (or null if Google-managed)."
+  value       = google_cloud_run_v2_service.service.template[0].encryption_key
+}

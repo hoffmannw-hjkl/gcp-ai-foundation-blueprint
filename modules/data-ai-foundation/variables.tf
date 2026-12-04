@@ -89,3 +89,27 @@ variable "enable_cmek" {
   default     = null
 }
 
+variable "restrict_default_access" {
+  description = "Authoritatively replace default BigQuery dataset ACLs (removing projectReaders/projectWriters) with an explicit google_bigquery_dataset_iam_policy. Do not combine with external google_bigquery_dataset_iam_member resources on the same dataset."
+  type        = bool
+  default     = false
+}
+
+variable "dataset_owner_members" {
+  description = "Additional IAM members granted roles/bigquery.dataOwner alongside projectOwner:<project_id> when restrict_default_access is true."
+  type        = list(string)
+  default     = []
+}
+
+variable "dataset_editor_members" {
+  description = "IAM members granted roles/bigquery.dataEditor when restrict_default_access is true."
+  type        = list(string)
+  default     = []
+}
+
+variable "dataset_viewer_members" {
+  description = "IAM members granted roles/bigquery.dataViewer when restrict_default_access is true."
+  type        = list(string)
+  default     = []
+}
+

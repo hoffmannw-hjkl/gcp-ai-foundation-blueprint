@@ -56,3 +56,9 @@ variable "access_policy_id" {
   type        = string
   default     = ""
 }
+
+variable "deletion_protection" {
+  description = "Enable deletion protection on stateful enterprise resources such as GKE and Secret Manager (default true)."
+  type        = bool
+  default     = true
+}

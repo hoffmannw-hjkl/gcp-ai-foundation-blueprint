@@ -38,6 +38,8 @@ module "networking" {
   services_cidr_name            = "gke-services"
   services_cidr                 = "10.30.0.0/20"
   enable_flow_logs              = true
+  enable_firewall_logs          = true
+  create_iap_firewall_rule      = false
   enable_private_service_access = true
 }
 
@@ -52,6 +54,7 @@ module "security_waf" {
   enable_owasp_rules         = true
   enforce_sqli_xss           = var.waf_enforce_sqli_xss
   enable_rate_limiting       = true
+  allowed_ip_ranges          = var.allowed_ip_ranges
   excluded_upload_paths      = var.excluded_upload_paths
   create_external_ip         = true
   ip_name                    = "${local.name_prefix}-global-ip"
@@ -90,14 +93,23 @@ module "gke" {
   pods_secondary_range_name     = module.networking.pods_secondary_range_name
   services_secondary_range_name = module.networking.services_secondary_range_name
   master_ipv4_cidr_block        = "172.16.254.0/28"
-  deletion_protection           = var.deletion_protection
-  enable_gke_backup             = var.enable_backup_dr
-  dataset_id                    = module.data_ai.dataset_id
-  rag_bucket_name               = module.data_ai.rag_bucket_name
-  artifacts_bucket_name         = module.data_ai.artifacts_bucket_name
-  enable_dataset_iam            = true
-  enable_rag_bucket_iam         = true
-  enable_artifacts_bucket_iam   = true
+  enable_private_endpoint       = var.enable_bastion
+  master_authorized_cidr_blocks = [
+    {
+      cidr_block   = module.networking.subnet_cidr
+      display_name = "AI Foundation Private Subnet"
+    }
+  ]
+  enable_cmek                 = local.enable_cmek
+  kms_key_name                = local.effective_kms_key_name
+  deletion_protection         = var.deletion_protection
+  enable_gke_backup           = var.enable_backup_dr
+  dataset_id                  = module.data_ai.dataset_id
+  rag_bucket_name             = module.data_ai.rag_bucket_name
+  artifacts_bucket_name       = module.data_ai.artifacts_bucket_name
+  enable_dataset_iam          = !var.restrict_bigquery_default_access
+  enable_rag_bucket_iam       = true
+  enable_artifacts_bucket_iam = true
 }
 
 # 5. Compute: Serverless Cloud Run (Optional)
@@ -112,11 +124,13 @@ module "cloudrun" {
   subnet_name                 = module.networking.subnet_name
   enable_direct_vpc_egress    = true
   ingress_settings            = var.enable_waf ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_ALL"
+  enable_cmek                 = local.enable_cmek
+  kms_key_name                = local.effective_kms_key_name
   deletion_protection         = var.deletion_protection
   dataset_id                  = module.data_ai.dataset_id
   rag_bucket_name             = module.data_ai.rag_bucket_name
   artifacts_bucket_name       = module.data_ai.artifacts_bucket_name
-  enable_dataset_iam          = true
+  enable_dataset_iam          = !var.restrict_bigquery_default_access
   enable_rag_bucket_iam       = true
   enable_artifacts_bucket_iam = true
   container_image             = "us-docker.pkg.dev/cloudrun/container/hello"
@@ -124,17 +138,45 @@ module "cloudrun" {
   max_instance_count          = 5
 }
 
-# 6. Bastion Host (Argolis Compliant: Zero Public IP, IAP Access)
+# Authoritative BigQuery Lakehouse IAM policy (strips default projectReaders/projectWriters)
+data "google_iam_policy" "lakehouse_dataset" {
+  count = var.restrict_bigquery_default_access ? 1 : 0
+
+  binding {
+    role    = "roles/bigquery.dataOwner"
+    members = distinct(concat(["projectOwner:${var.project_id}"], var.bigquery_owner_members))
+  }
+
+  dynamic "binding" {
+    for_each = length(local.compute_sa_members) > 0 ? [1] : []
+    content {
+      role    = "roles/bigquery.dataEditor"
+      members = values(local.compute_sa_members)
+    }
+  }
+}
+
+resource "google_bigquery_dataset_iam_policy" "lakehouse_dataset" {
+  count       = var.restrict_bigquery_default_access ? 1 : 0
+  project     = var.project_id
+  dataset_id  = module.data_ai.dataset_id
+  policy_data = data.google_iam_policy.lakehouse_dataset[0].policy_data
+}
+
+# 6. Bastion Host (Argolis Compliant: Zero Public IP, SA-Targeted IAP SSH Access)
 module "bastion" {
   count  = var.enable_bastion ? 1 : 0
   source = "./modules/bastion"
 
-  project_id       = var.project_id
-  zone             = var.zone
-  bastion_name     = "${local.name_prefix}-bastion"
-  subnet_id        = module.networking.subnet_id
-  machine_type     = "e2-small"
-  enable_tinyproxy = true
+  project_id               = var.project_id
+  zone                     = var.zone
+  bastion_name             = "${local.name_prefix}-bastion"
+  network_id               = module.networking.network_id
+  subnet_id                = module.networking.subnet_id
+  create_iap_firewall_rule = true
+  enable_firewall_logs     = true
+  machine_type             = "e2-small"
+  enable_tinyproxy         = true
 }
 
 # 7. Unified Observability (Cloud Logging to BigQuery & Monitoring Dashboard)
@@ -142,18 +184,20 @@ module "observability" {
   count  = var.enable_observability ? 1 : 0
   source = "./modules/observability"
 
-  project_id             = var.project_id
-  region                 = var.region
-  sink_name              = "${local.name_prefix}-log-sink"
-  create_log_dataset     = true
-  log_dataset_name       = "${replace(local.name_prefix, "-", "_")}_logs"
-  enable_cmek            = local.enable_cmek
-  kms_key_name           = local.effective_kms_key_name
-  force_destroy          = var.force_destroy
-  alert_email_address    = var.alert_email
-  enable_cloudrun_alerts = var.enable_cloudrun
-  enable_dashboard       = true
-  dashboard_display_name = "🤖 AI Foundation (${local.name_prefix}) - Cockpit Observabilité"
+  project_id              = var.project_id
+  region                  = var.region
+  sink_name               = "${local.name_prefix}-log-sink"
+  create_log_dataset      = true
+  log_dataset_name        = "${replace(local.name_prefix, "-", "_")}_logs"
+  restrict_default_access = var.restrict_bigquery_default_access
+  dataset_owner_members   = var.bigquery_owner_members
+  enable_cmek             = local.enable_cmek
+  kms_key_name            = local.effective_kms_key_name
+  force_destroy           = var.force_destroy
+  alert_email_address     = var.alert_email
+  enable_cloudrun_alerts  = var.enable_cloudrun
+  enable_dashboard        = true
+  dashboard_display_name  = "🤖 AI Foundation (${local.name_prefix}) - Cockpit Observabilité"
 }
 
 
@@ -201,6 +245,7 @@ module "artifact_registry" {
   region         = var.region
   repository_id  = "${local.name_prefix}-docker"
   kms_key_name   = local.effective_kms_key_name
+  immutable_tags = var.deletion_protection
   reader_members = local.compute_sa_members
   labels         = var.labels
 }
@@ -218,6 +263,8 @@ module "security_kms" {
   enable_artifact_registry_cmek = var.enable_artifact_registry
   enable_secret_manager_cmek    = var.enable_ai_governance
   enable_gke_backup_cmek        = var.enable_backup_dr && var.enable_gke
+  enable_gke_cmek               = var.enable_gke
+  enable_cloudrun_cmek          = var.enable_cloudrun
   labels                        = var.labels
 }
 

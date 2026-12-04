@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # scripts/bootstrap.sh
-# 
+#
 # Bootstrap un projet GCP pour héberger la fondation d'infrastructure AI :
 # - Active toutes les APIs requises (Compute, GKE, Vertex AI, BigQuery, etc.)
-# - Crée le bucket de backend Terraform sécurisé (UBLA, versioning)
+# - Crée le bucket de backend Terraform sécurisé (UBLA, PAP, versioning, CMEK optionnel)
 # - Affiche la configuration backend à inclure dans versions.tf
 # ==============================================================================
 
@@ -12,10 +12,11 @@ set -euo pipefail
 
 PROJECT_ID="${1:-$(gcloud config get-value project 2>/dev/null || true)}"
 REGION="${2:-europe-west1}"
+KMS_KEY_NAME="${3:-${KMS_KEY_NAME:-}}"
 
 if [ -z "$PROJECT_ID" ]; then
   echo "❌ Erreur: PROJECT_ID introuvable. Spécifiez-le en argument :"
-  echo "   Usage: $0 <PROJECT_ID> [REGION]"
+  echo "   Usage: $0 <PROJECT_ID> [REGION] [KMS_KEY_NAME]"
   exit 1
 fi
 
@@ -55,13 +56,19 @@ STATE_BUCKET="${PROJECT_ID}-tfstate-ai-foundation"
 echo "🪣 2/2 Vérification et création du bucket d'état Terraform : gs://${STATE_BUCKET}..."
 
 if ! gcloud storage buckets describe "gs://${STATE_BUCKET}" --project="$PROJECT_ID" &>/dev/null; then
-  gcloud storage buckets create "gs://${STATE_BUCKET}" \
-    --project="$PROJECT_ID" \
-    --location="$REGION" \
-    --uniform-bucket-level-access \
-    --public-access-prevention \
+  CREATE_ARGS=(
+    --project="$PROJECT_ID"
+    --location="$REGION"
+    --uniform-bucket-level-access
+    --public-access-prevention
     --default-storage-class=STANDARD
-  
+  )
+  if [ -n "$KMS_KEY_NAME" ]; then
+    CREATE_ARGS+=(--default-encryption-key="$KMS_KEY_NAME")
+  fi
+
+  gcloud storage buckets create "gs://${STATE_BUCKET}" "${CREATE_ARGS[@]}"
+
   # Activer le versioning et limiter la rétention des anciennes versions d'état
   gcloud storage buckets update "gs://${STATE_BUCKET}" --versioning
   LIFECYCLE_FILE=$(mktemp)
@@ -77,7 +84,11 @@ if ! gcloud storage buckets describe "gs://${STATE_BUCKET}" --project="$PROJECT_
 }
 EOF
   gcloud storage buckets update "gs://${STATE_BUCKET}" --lifecycle-file="$LIFECYCLE_FILE"
-  echo "✅ Bucket gs://${STATE_BUCKET} créé avec UBLA, Public Access Prevention, Versioning et Lifecycle."
+  if [ -n "$KMS_KEY_NAME" ]; then
+    echo "✅ Bucket gs://${STATE_BUCKET} créé avec UBLA, Public Access Prevention, Versioning, Lifecycle et CMEK."
+  else
+    echo "✅ Bucket gs://${STATE_BUCKET} créé avec UBLA, Public Access Prevention, Versioning et Lifecycle."
+  fi
 else
   echo "ℹ️ Le bucket gs://${STATE_BUCKET} existe déjà."
 fi

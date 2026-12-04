@@ -115,10 +115,11 @@ The root module exposes 35 strongly typed and validated variables (`validation {
 | `enable_cloudrun` | `bool` | `false` | Provisions the serverless Cloud Run v2 service with Direct VPC Egress. |
 | `enable_bastion` | `bool` | `true` | Provisions the private IAP administrative bastion VM. |
 | `enable_waf` | `bool` | `true` | Provisions the Cloud Armor WAF policy (OWASP Top 10 + Rate Limiting). |
-| `waf_enforce_sqli_xss` | `bool` | `false` | Actively enforces Cloud Armor OWASP SQLi (2000) and XSS (2001) rules (`false` for IAP demos, `true` for Profile B production). |
-| `excluded_upload_paths` | `list(string)` | `["/api/documents/upload"]` | URL path prefixes excluded from OWASP body inspection (prevents HTTP 403 false positives during PDF/document uploads). |
+| `waf_enforce_sqli_xss` | `bool` | `true` | Actively enforces Cloud Armor OWASP SQLi (2000) and XSS (2001) rules by default (set `false` only for Profile A IAP demos). |
+| `allowed_ip_ranges` | `list(string)` | `[]` | Optional allowlist (up to 10 CIDRs) permitted after WAF inspection; when non-empty, default traffic is denied with `deny(403)`. |
+| `excluded_upload_paths` | `list(string)` | `["/api/documents/upload"]` | Exact POST URL paths excluded from OWASP body inspection (prevents HTTP 403 false positives during PDF/document uploads). |
 | `domain_name` | `string` | `""` | Custom domain name for Google-managed SSL certificate (leave empty to skip). |
-| `admin_email` | `string` | `""` | Administrator email granted Zero-Trust IAP access (`roles/iap.httpsResourceAccessor`). |
+| `admin_email` | `string` | `""` | IAM principal granted Zero-Trust IAP access (`roles/iap.httpsResourceAccessor`): bare email (prefixed `user:`) or explicit `user:`, `group:`, `serviceAccount:`, `domain:` member. |
 | `enable_observability` | `bool` | `true` | Creates the Cloud Logging BigQuery sink and Cloud Monitoring dashboard. |
 | `alert_email` | `string` | `""` | Recipient email address for SRE Cloud Monitoring and FinOps budget alerts. |
 | `billing_account` | `string` | `""` | Cloud Billing account ID (enables automated monthly budget alerts). |
@@ -139,6 +140,8 @@ The root module exposes 35 strongly typed and validated variables (`validation {
 | `enable_ai_governance` | `bool` | `false` | Provisions `modules/ai-governance` (Model Armor, regional Secret Manager, Discovery Engine, optional VPC-SC). |
 | `enable_vpc_sc` | `bool` | `false` | Enables the optional VPC Service Controls perimeter inside `ai_governance` (requires `access_policy_id != ""`). |
 | `access_policy_id` | `string` | `""` | Numeric Access Context Manager policy ID for VPC-SC (leave empty in Argolis sandboxes without Org Admin). |
+| `restrict_bigquery_default_access` | `bool` | `true` | Authoritatively strips default BigQuery `projectReaders`/`projectWriters` ACLs on the Lakehouse and Logs datasets via `google_bigquery_dataset_iam_policy`. |
+| `bigquery_owner_members` | `list(string)` | `[]` | Optional additional IAM members granted `roles/bigquery.dataOwner` on BigQuery datasets alongside `projectOwner:<project_id>`. |
 | `labels` | `map(string)` | `{...}` | FinOps labels applied uniformly to all resources via `default_labels`. |
 
 ---
