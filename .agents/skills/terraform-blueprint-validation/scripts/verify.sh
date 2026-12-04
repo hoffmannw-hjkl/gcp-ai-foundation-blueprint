@@ -52,6 +52,10 @@ if ! grep -q -- '--public-access-prevention' scripts/bootstrap.sh; then
   echo "❌ Missing --public-access-prevention on tfstate bucket in scripts/bootstrap.sh"
   exit 1
 fi
+if grep -rnE 'projectOwner:' main.tf modules/ examples/ >/dev/null 2>&1; then
+  echo "❌ Invalid BigQuery IAM member syntax 'projectOwner:<id>' detected (use 'projectOwners')"
+  exit 1
+fi
 if grep -rnE 'file:///|/google/src/|corp\.google\.com|695831602877' README.md README-EN.md docs/ .agents/ scripts/ GEMINI.md AGENTS.md 2>/dev/null | grep -v 'scripts/verify.sh' >/dev/null 2>&1; then
   echo "❌ Internal Google link, workstation path, or raw project number detected in GTM documentation"
   exit 1

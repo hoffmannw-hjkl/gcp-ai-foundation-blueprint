@@ -144,7 +144,7 @@ data "google_iam_policy" "lakehouse_dataset" {
 
   binding {
     role    = "roles/bigquery.dataOwner"
-    members = distinct(concat(["projectOwner:${var.project_id}"], var.bigquery_owner_members))
+    members = distinct(concat(["projectOwners"], var.bigquery_owner_members))
   }
 
   dynamic "binding" {

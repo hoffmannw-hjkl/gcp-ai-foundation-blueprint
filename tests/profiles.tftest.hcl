@@ -25,7 +25,7 @@ mock_provider "google" {
 
   mock_data "google_iam_policy" {
     defaults = {
-      policy_data = "{\"bindings\":[{\"role\":\"roles/bigquery.dataOwner\",\"members\":[\"projectOwner:test-ai-project-01\"]}]}"
+      policy_data = "{\"bindings\":[{\"role\":\"roles/bigquery.dataOwner\",\"members\":[\"projectOwners\"]}]}"
     }
   }
 
@@ -277,6 +277,38 @@ run "reject_vpc_sc_without_access_policy_id" {
   expect_failures = [
     var.access_policy_id,
   ]
+}
+
+run "standard_gke_argolis_profile" {
+  command = apply
+
+  variables {
+    project_id           = "test-ai-project-01"
+    region               = "europe-west1"
+    zone                 = "europe-west1-b"
+    resource_prefix      = "ai-demo"
+    enable_random_suffix = true
+    random_suffix_length = 4
+    billing_account      = "012345-678901-ABCDEF"
+    budget_amount        = 100
+    admin_email          = "admin@example.com"
+    alert_email          = "sre-alerts@example.com"
+    enable_gke           = true
+    enable_cloudrun      = false
+    enable_bastion       = true
+    enable_waf           = true
+    enable_observability = true
+  }
+
+  assert {
+    condition     = length(module.gke) == 1 && length(module.bastion) == 1 && length(module.security_waf) == 1 && length(module.finops_budget) == 1
+    error_message = "Standard GKE Argolis profile must provision GKE, Bastion, WAF, and FinOps budget."
+  }
+
+  assert {
+    condition     = length(google_bigquery_dataset_iam_policy.lakehouse_dataset) == 1
+    error_message = "Standard GKE Argolis profile must apply authoritative BigQuery Lakehouse IAM policy."
+  }
 }
 
 run "reject_cel_injection_in_excluded_upload_paths" {

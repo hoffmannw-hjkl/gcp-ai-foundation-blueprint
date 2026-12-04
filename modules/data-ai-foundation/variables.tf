@@ -96,7 +96,7 @@ variable "restrict_default_access" {
 }
 
 variable "dataset_owner_members" {
-  description = "Additional IAM members granted roles/bigquery.dataOwner alongside projectOwner:<project_id> when restrict_default_access is true."
+  description = "Additional IAM members granted roles/bigquery.dataOwner alongside projectOwners when restrict_default_access is true."
   type        = list(string)
   default     = []
 }
