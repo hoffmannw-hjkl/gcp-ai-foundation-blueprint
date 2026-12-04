@@ -141,7 +141,7 @@ Le module racine expose 35 variables typées et validées (`validation {}`) :
 | `enable_vpc_sc` | `bool` | `false` | Active le périmètre VPC Service Controls dans `ai_governance` (requiert `access_policy_id != ""`). |
 | `access_policy_id` | `string` | `""` | Identifiant numérique de la politique Access Context Manager pour VPC-SC (laisser vide sur Argolis sans Org Admin). |
 | `restrict_bigquery_default_access` | `bool` | `true` | Retire les ACLs BigQuery par défaut (`projectReaders`/`projectWriters`) via une politique IAM autoritaire sur les datasets Lakehouse et Logs. |
-| `bigquery_owner_members` | `list(string)` | `[]` | Membres IAM additionnels (`roles/bigquery.dataOwner`) sur les datasets BigQuery en complément de `projectOwner:<project_id>`. |
+| `bigquery_owner_members` | `list(string)` | `[]` | Membres IAM additionnels (`roles/bigquery.dataOwner`) sur les datasets BigQuery en complément de `projectOwners`. |
 | `labels` | `map(string)` | `{...}` | Labels FinOps appliqués uniformément à toutes les ressources via `default_labels`. |
 
 ---

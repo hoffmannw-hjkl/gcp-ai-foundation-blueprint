@@ -62,7 +62,7 @@ data "google_iam_policy" "logs_dataset" {
 
   binding {
     role    = "roles/bigquery.dataOwner"
-    members = distinct(concat(["projectOwner:${var.project_id}"], var.dataset_owner_members))
+    members = distinct(concat(["projectOwners"], var.dataset_owner_members))
   }
 
   binding {

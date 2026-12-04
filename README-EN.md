@@ -141,7 +141,7 @@ The root module exposes 35 strongly typed and validated variables (`validation {
 | `enable_vpc_sc` | `bool` | `false` | Enables the optional VPC Service Controls perimeter inside `ai_governance` (requires `access_policy_id != ""`). |
 | `access_policy_id` | `string` | `""` | Numeric Access Context Manager policy ID for VPC-SC (leave empty in Argolis sandboxes without Org Admin). |
 | `restrict_bigquery_default_access` | `bool` | `true` | Authoritatively strips default BigQuery `projectReaders`/`projectWriters` ACLs on the Lakehouse and Logs datasets via `google_bigquery_dataset_iam_policy`. |
-| `bigquery_owner_members` | `list(string)` | `[]` | Optional additional IAM members granted `roles/bigquery.dataOwner` on BigQuery datasets alongside `projectOwner:<project_id>`. |
+| `bigquery_owner_members` | `list(string)` | `[]` | Optional additional IAM members granted `roles/bigquery.dataOwner` on BigQuery datasets alongside `projectOwners`. |
 | `labels` | `map(string)` | `{...}` | FinOps labels applied uniformly to all resources via `default_labels`. |
 
 ---

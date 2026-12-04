@@ -302,7 +302,7 @@ variable "restrict_bigquery_default_access" {
 }
 
 variable "bigquery_owner_members" {
-  description = "Optional additional IAM members (e.g. group:data-admins@example.com) granted roles/bigquery.dataOwner alongside projectOwner:<project_id> when restrict_bigquery_default_access is true."
+  description = "Optional additional IAM members (e.g. group:data-admins@example.com) granted roles/bigquery.dataOwner alongside projectOwners when restrict_bigquery_default_access is true."
   type        = list(string)
   default     = []
 }
