@@ -73,106 +73,84 @@ Le blueprint est décomposé en 12 modules Terraform autonomes et composables :
 
 | Module | Répertoire | Description & Ressources Clés |
 | :--- | :--- | :--- |
-| **Networking** | `modules/networking` | VPC custom, sous-réseau primaire (`10.10.0.0/20`), plages secondaires Pods (`10.20.0.0/16`) et Services (`10.30.0.0/20`), Cloud Router, Cloud NAT et Private Service Access (PSA). |
-| **Security & WAF** | `modules/security-waf` | Stratégie Cloud Armor WAF avec règles CRS OWASP Top 10 (SQLi/XSS activables via `waf_enforce_sqli_xss`, RCE, LFI, RFI), rate limiting, protection adaptative L7, IP externe statique et certificat SSL. |
-| **Compute GKE** | `modules/compute-gke` | Cluster GKE Autopilot 100 % privé, configuration Workload Identity, plan de sauvegarde Backup for GKE et permissions IAM ciblées (`roles/aiplatform.user`, `roles/storage.objectUser`). |
-| **Compute Cloud Run** | `modules/compute-cloudrun` | Service Cloud Run v2 serverless avec Direct VPC Egress, auto-scaling de 0 à 5 instances, `no-cpu-throttling`, timeout de 300s et Service Account dédié. |
-| **Data & AI Foundation** | `modules/data-ai-foundation` | Activation des APIs Vertex AI et BigQuery, dataset BigQuery Lakehouse, bucket GCS RAG documents (`versioning`, `UBLA`, CMEK) et bucket d'artefacts. |
-| **Bastion Host** | `modules/bastion` | Instance Compute Engine **Debian 13** sans IP publique, connectable exclusivement par tunnel IAP, avec `kubectl`, `gke-gcloud-auth-plugin`, `tinyproxy` et `OS Login`. |
-| **Observabilité SRE** | `modules/observability` | Sink Cloud Logging avec filtre d'exclusion des namespaces système (prévention de l'erreur `table_invalid_schema`), dataset BigQuery partitionné (CMEK optionnel), alertes ratio 5xx (HTTPS LB & Cloud Run) et Dashboard Cloud Monitoring. |
+| **Networking** | `modules/networking` | VPC custom, sous-réseau primaire (`10.10.0.0/20`), plages secondaires Pods (`10.20.0.0/16`) et Services (`10.30.0.0/20`), Cloud Router, Cloud NAT (`nat_log_filter = "ERRORS_ONLY"` par défaut), Private Service Access auto-aligné sur `enable_gke`, et zone Cloud DNS privée `restricted.googleapis.com` (`199.36.153.4/30`) + route VPC pour VPC-SC. |
+| **Security & WAF** | `modules/security-waf` | Stratégie Cloud Armor WAF avec règles CRS OWASP Top 10 (SQLi/XSS activables via `waf_enforce_sqli_xss`, RCE, LFI, RFI), rate limiting, protection adaptative L7, IP externe statique, certificat SSL managé, et stack **External HTTPS LB + Serverless NEG + IAP scopé au Backend Service** pour Cloud Run. |
+| **Compute GKE** | `modules/compute-gke` | Cluster GKE Autopilot 100 % privé (`enable_private_endpoint` synchronisé sur le bastion), Workload Identity aligné sur `ai-workloads/ai-workload-sa`, chiffrement CMEK applicatif, Backup for GKE et IAM ciblé (`roles/aiplatform.user`, `roles/storage.objectUser`). |
+| **Compute Cloud Run** | `modules/compute-cloudrun` | Service Cloud Run v2 serverless avec Direct VPC Egress, auto-scaling de 0 à 5 instances, facturation FinOps à la requête (`cpu_idle = true`), chiffrement CMEK, timeout de 300s et Service Account dédié. |
+| **Data & AI Foundation** | `modules/data-ai-foundation` | Activation des APIs Vertex AI et BigQuery, dataset BigQuery Lakehouse (IAM autoritaire anti-`projectReaders`), table vectorielle partitionnée/clusterisée `rag_embeddings` (`embedding FLOAT64 REPEATED`), bucket GCS RAG (`versioning`, `UBLA`, `PAP`, CMEK) et bucket d'artefacts. |
+| **Bastion Host** | `modules/bastion` | Instance Compute Engine **Debian 13** sans IP publique, disque de démarrage chiffré CMEK, connectable exclusivement par tunnel IAP (règle firewall ciblée sur le SA), avec `kubectl`, `gke-gcloud-auth-plugin`, `tinyproxy` et `OS Login`. |
+| **Observabilité SRE** | `modules/observability` | Sink Cloud Logging anti-`table_invalid_schema` (exclusion auto des VPC Flow Logs hors GKE), dataset BigQuery partitionné (CMEK), alertes 5xx (LB & Cloud Run) + latence P95 GenAI (`15000 ms`), 4 widgets GenAI Vertex AI, métrique log-based `model_armor_blocks` et alerte pic Model Armor. |
 | **FinOps Budget** | `modules/finops-budget` | Alerte budgétaire Cloud Billing avec seuils à 50 %, 75 %, 90 %, 100 % réel et 100 % prévisionnel, canal de notification par email. |
-| **Backup & DR** | `modules/backup-dr` | Coffres-forts immuables WORM pour la rétention opérationnelle et géo-redondante, intégration Backup for GKE avec verrouillage `gke_backup_delete_lock_days`. |
-| **Artifact Registry** | `modules/artifact-registry` | Dépôt Docker régional avec politiques de nettoyage automatiques (`cleanup_policies`), chiffrement CMEK câblé sur `effective_kms_key_name` et IAM scopé (`roles/artifactregistry.reader`) pour GKE et Cloud Run. |
-| **Security KMS (CMEK)** | `modules/security-kms` | Trousseau Cloud KMS régional + clé symétrique à rotation automatique 90 jours (`7776000s`) et attributions IAM encrypter/decrypter pour GCS, BigQuery, Artifact Registry et Secret Manager. |
-| **AI Governance** | `modules/ai-governance` | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI, URIs + `roles/modelarmor.user`), secret régional **Secret Manager** (CMEK), activation **Discovery Engine** et périmètre **VPC Service Controls** optionnel (dry-run + `vpc_sc_access_levels`). |
+| **Backup & DR** | `modules/backup-dr` | Coffres-forts immuables WORM (quotidien + géo-redondant DR), sauvegarde Backup for GKE (`gke_backup_delete_lock_days`, `gke_backup_retention_locked`) et plan **Backup & DR VM** associé automatiquement au Bastion (`vm_backup_plan_id`, `bastion_backup_association_id`). |
+| **Artifact Registry** | `modules/artifact-registry` | Dépôt Docker régional avec politiques de nettoyage automatiques (`cleanup_policies`), tags immuables en production (`deletion_protection`), chiffrement CMEK et IAM scopé (`roles/artifactregistry.reader`) pour GKE et Cloud Run. |
+| **Security KMS (CMEK)** | `modules/security-kms` | Trousseau Cloud KMS régional + clé symétrique rotation 90 jours (`7776000s`), niveau de protection configurable `SOFTWARE` ou **`HSM`** (`kms_protection_level`, FIPS 140-2 Level 3), et bindings IAM encrypter/decrypter pour GCS, BigQuery, Artifact Registry, Secret Manager, GKE, Cloud Run, Backup for GKE et Compute Engine (Bastion). |
+| **AI Governance** | `modules/ai-governance` | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI, URIs + `roles/modelarmor.user`), secret régional **Secret Manager** (CMEK), bucket GCS staging **Vertex AI Agent Engine / ADK** (CMEK), file **Cloud Tasks** de lissage Provisioned Throughput (PT), **Discovery Engine** et périmètre **VPC Service Controls** optionnel. |
 
 ---
 
-## Profils d'Architecture Clés en Main (Réutilisabilité)
+## Profils d'Architecture Clés en Main (2 Workspaces Séparés, 1 Codebase IaC)
 
-Pour faciliter la réutilisation selon le contexte (démonstration rapide vs production souveraine), le fichier [`terraform.tfvars.example`](./terraform.tfvars.example) propose deux profils préconfigurés :
+Pour concilier agilité de démonstration et rigueur de production souveraine, utilisez ce **socle IaC unique** dans **deux workspaces ou fichiers d'état Terraform distincts** (un état *Dev/Démo Serverless* et un état *Prod Souveraine GKE*, sans jamais basculer `enable_gke` à chaud sur un même état live) via [`terraform.tfvars.example`](./terraform.tfvars.example) :
 
-| Profil | Cas d'usage cible | Configuration Compute & Sécurité | Temps & Coût |
+| Profil (Workspace Dédié) | Cas d'usage cible | Configuration Compute & Sécurité | Temps & Coût |
 | :--- | :--- | :--- | :--- |
-| **Profil A : Démo Légère & Serverless** | Démos rapides (`app-rag-comparison`), PoCs agiles, environnements éphémères. | `enable_cloudrun = true`, `enable_artifact_registry = true`, `enable_gke = false`, `enable_bastion = false`, `enable_waf = false`, `enable_kms = false`, `enable_ai_governance = false`, `force_destroy = true`. | **~2 min** / Coût quasi nul au repos (*scale-to-zero*). |
-| **Profil B : Production Enterprise Souveraine** | Déploiements d'entreprise (`app-civiclens`), données sensibles, conformité SecOps/DORA. | `enable_gke = true`, `enable_waf = true`, `waf_enforce_sqli_xss = true`, `enable_bastion = true`, `enable_backup_dr = true`, `gke_backup_delete_lock_days = 7`, `enable_artifact_registry = true`, `enable_kms = true`, `enable_ai_governance = true`, `deletion_protection = true`. | **~15 min** / HA multi-zones, CMEK 90j, Model Armor & WORM. |
+| **Profil A : Workspace Dev / Démo Serverless** | Démos rapides (`app-rag-comparison`), PoCs agiles, environnements éphémères. | `enable_cloudrun = true`, `enable_artifact_registry = true`, `enable_gke = false`, `enable_bastion = false`, `enable_waf = false`, `enable_kms = false`, `enable_ai_governance = false`, `force_destroy = true` (FinOps auto : `cpu_idle = true`, PSA désactivé, flow logs exclus du sink BQ). | **~2 min** / Coût quasi nul au repos (*scale-to-zero*). |
+| **Profil B : Workspace Production Enterprise Souveraine** | Déploiements d'entreprise (`app-civiclens`), données sensibles, conformité SecOps/DORA. | `enable_gke = true` (`ai-workloads/ai-workload-sa`), `enable_waf = true`, `waf_enforce_sqli_xss = true`, `nat_log_filter = "ALL"`, `enable_bastion = true` (CMEK + Backup VM), `enable_backup_dr = true`, `gke_backup_delete_lock_days = 7`, `gke_backup_retention_locked = true`, `enable_artifact_registry = true`, `enable_kms = true` (`SOFTWARE` ou `HSM`), `enable_ai_governance = true` (Model Armor + Agent Engine Staging + PT Queue + VPC-SC / DNS privé `restricted.googleapis.com`), `deletion_protection = true`, `force_destroy = false`. | **~15 min** / HA multi-zones, CMEK 90j (ou HSM), Model Armor & WORM. |
 
 ---
 
 ## Variables Principales (`variables.tf`)
 
-Le module racine expose 35 variables typées et validées (`validation {}`) :
+Le module racine expose 55 variables typées et validées (`validation {}`) — synthèse des paramètres structurants :
 
 | Variable | Type | Valeur par défaut | Description |
 | :--- | :--- | :--- | :--- |
 | `project_id` | `string` | *Requis* | Identifiant du projet Google Cloud cible (validé par regex). |
-| `region` | `string` | `"europe-west1"` | Région GCP principale pour le réseau, le compute et les données. |
-| `zone` | `string` | `"europe-west1-b"` | Zone GCP principale pour la VM Bastion. |
-| `resource_prefix` | `string` | `"ai-base"` | Préfixe de nommage appliqué à toutes les ressources créées. |
-| `enable_random_suffix` | `bool` | `true` | Ajoute un suffixe aléatoire anti-collision aux ressources et buckets GCS. |
-| `random_suffix_length` | `number` | `4` | Longueur du suffixe aléatoire (entre 2 et 8 caractères). |
-| `enable_gke` | `bool` | `true` | Provisionne le cluster privé GKE Autopilot. |
-| `enable_cloudrun` | `bool` | `false` | Provisionne le service serverless Cloud Run v2 avec Direct VPC Egress. |
-| `enable_bastion` | `bool` | `true` | Provisionne la VM Bastion privée accessible uniquement via tunnel IAP. |
-| `enable_waf` | `bool` | `true` | Provisionne la politique Cloud Armor WAF (OWASP Top 10 + Rate Limiting). |
-| `waf_enforce_sqli_xss` | `bool` | `true` | Applique activement les règles OWASP SQLi (2000) et XSS (2001) par défaut (`false` optionnel en démo IAP Profil A). |
-| `allowed_ip_ranges` | `list(string)` | `[]` | Allowlist optionnelle (jusqu'à 10 CIDR) autorisée après inspection WAF ; lorsqu'elle est définie, la règle par défaut passe à `deny(403)`. |
-| `excluded_upload_paths` | `list(string)` | `["/api/documents/upload"]` | Chemins URL POST exacts exclus de l'inspection OWASP sur le corps de requête (évite les faux positifs 403 lors de l'upload de fichiers PDF). |
-| `domain_name` | `string` | `""` | Nom de domaine pour le certificat SSL managé (laisser vide pour ignorer). |
-| `admin_email` | `string` | `""` | Principal IAM autorisé sur IAP (`roles/iap.httpsResourceAccessor`) : email nu (préfixé `user:`) ou membre explicite (`user:`, `group:`, `serviceAccount:`, `domain:`). |
-| `enable_observability` | `bool` | `true` | Crée le sink Cloud Logging vers BigQuery et le cockpit Cloud Monitoring. |
-| `alert_email` | `string` | `""` | Adresse email destinataire des alertes SRE Cloud Monitoring et FinOps. |
-| `billing_account` | `string` | `""` | ID du compte de facturation Cloud Billing (active le module budget). |
-| `budget_amount` | `number` | `100` | Montant mensuel cible du budget FinOps (doit être > 0). |
-| `budget_currency` | `string` | `"USD"` | Devise du budget FinOps (`USD`, `EUR`, etc.). |
-| `enable_backup_dr` | `bool` | `false` | Active le module Backup & DR (coffres WORM et sauvegarde GKE). |
-| `dr_region` | `string` | `"europe-west4"` | Région secondaire pour le coffre de sauvegarde géo-redondant. |
-| `backup_daily_retention_days` | `number` | `7` | Durée de rétention des sauvegardes quotidiennes (en jours). |
-| `backup_weekly_retention_weeks` | `number` | `4` | Durée de rétention des sauvegardes hebdomadaires DR (en semaines). |
-| `enable_geo_dr_vault` | `bool` | `true` | Provisionne le coffre-fort secondaire dans `dr_region`. |
-| `gke_backup_delete_lock_days` | `number` | `0` | Verrou de non-suppression des sauvegardes Backup for GKE en jours (recommandé : `7` en Profil B). |
-| `deletion_protection` | `bool` | `false` | Protection contre la suppression accidentelle (GKE, Cloud Run, Secret Manager). Mettre à `true` en production. |
-| `force_destroy` | `bool` | `false` | Autorise la suppression des buckets GCS et datasets BigQuery non vides lors d'un `terraform destroy` (utile en démo). |
-| `kms_key_name` | `string` | `""` | Clé Cloud KMS (CMEK) existante optionnelle ; sinon générée automatiquement si `enable_kms = true`. |
-| `enable_kms` | `bool` | `false` | Provisionne `modules/security-kms` (KeyRing + CryptoKey CMEK rotation 90j + IAM GCS/BigQuery). |
-| `kms_rotation_period` | `string` | `"7776000s"` | Période de rotation automatique de la clé CMEK gérée (`7776000s` = 90 jours). |
-| `enable_artifact_registry` | `bool` | `true` | Provisionne le dépôt Docker régional `modules/artifact-registry` avec règles de nettoyage et IAM lecteur. |
-| `enable_ai_governance` | `bool` | `false` | Provisionne `modules/ai-governance` (Model Armor, Secret Manager régional, Discovery Engine, VPC-SC optionnel). |
-| `enable_vpc_sc` | `bool` | `false` | Active le périmètre VPC Service Controls dans `ai_governance` (requiert `access_policy_id != ""`). |
-| `access_policy_id` | `string` | `""` | Identifiant numérique de la politique Access Context Manager pour VPC-SC (laisser vide sur Argolis sans Org Admin). |
-| `restrict_bigquery_default_access` | `bool` | `true` | Retire les ACLs BigQuery par défaut (`projectReaders`/`projectWriters`) via une politique IAM autoritaire sur les datasets Lakehouse et Logs. |
-| `bigquery_owner_members` | `list(string)` | `[]` | Membres IAM additionnels (`roles/bigquery.dataOwner`) sur les datasets BigQuery en complément de `projectOwners`. |
-| `labels` | `map(string)` | `{...}` | Labels FinOps appliqués uniformément à toutes les ressources via `default_labels`. |
+| `region` / `zone` | `string` | `"europe-west1"` / `"-b"` | Région GCP principale et zone de déploiement du Bastion. |
+| `resource_prefix` | `string` | `"ai-base"` | Préfixe de nommage appliqué à toutes les ressources créées (avec suffixe aléatoire `enable_random_suffix = true`). |
+| `vertex_ai_data_residency` | `string` | `"eu"` | Frontière de résidence Vertex AI (`eu`, `europe-west1`, `europe-west4`, `us`, `global`) exposée dans `agentic_platform_config`. |
+| `enable_gke` | `bool` | `true` | Provisionne le cluster privé GKE Autopilot (aligné sur `gke_kubernetes_namespace = "ai-workloads"` et `gke_kubernetes_service_account = "ai-workload-sa"`). |
+| `enable_cloudrun` | `bool` | `false` | Provisionne le service serverless Cloud Run v2 avec Direct VPC Egress et `cpu_idle = true`. |
+| `enable_bastion` | `bool` | `true` | Provisionne la VM Bastion privée (Debian 13, CMEK, tunnel IAP SA-scoped). |
+| `enable_waf` / `waf_enforce_sqli_xss` | `bool` | `true` / `true` | Politique Cloud Armor WAF (OWASP Top 10 + Rate Limiting) et stack External HTTPS LB + Serverless NEG + IAP quand `enable_cloudrun = true`. |
+| `allowed_ip_ranges` / `excluded_upload_paths` | `list(string)` | `[]` / `["/api/documents/upload"]` | Allowlist CIDR optionnelle (passe la règle par défaut à `deny(403)`) et chemins POST exacts exclus de l'inspection body OWASP (upload PDF). |
+| `domain_name` / `admin_email` / `cloudrun_iap_members` | `string` / `list` | `""` / `""` / `[]` | Domaine SSL managé, principal IAP primaire et principaux additionnels scopés au Backend Service Cloud Run LB. |
+| `enable_private_service_access` / `nat_log_filter` | `bool` / `string` | `null` (auto `enable_gke`) / `"ERRORS_ONLY"` | Peering PSA `/16` activé automatiquement avec GKE et niveau de logs Cloud NAT (`ERRORS_ONLY` par défaut pour FinOps, `ALL` en audit Profil B). |
+| `enable_restricted_googleapis_dns` | `bool` | `null` (auto `enable_vpc_sc`) | Provisionne la zone Cloud DNS privée `googleapis.com` → `restricted.googleapis.com` (`199.36.153.4/30`) et la route VPC personnalisée pour VPC-SC. |
+| `enable_observability` / `enable_genai_observability` | `bool` | `true` / `true` | Sink Cloud Logging vers BigQuery (`exclude_vpc_flow_logs` auto-activé hors GKE), 4 widgets GenAI Vertex AI, métrique/alerte `model_armor_blocks` et latence P95 `high_latency_threshold_ms = 15000`. |
+| `enable_vector_table` | `bool` | `true` | Crée la table BigQuery partitionnée/clusterisée `rag_embeddings` (`embedding FLOAT64 REPEATED`, compatible `VECTOR_SEARCH`). |
+| `billing_account` / `budget_amount` / `budget_currency` | `string` / `number` | `""` / `100` / `"USD"` | Alerte budgétaire FinOps mensuelle (50 %, 75 %, 90 %, 100 % réel & prévisionnel) notifiée vers `alert_email`. |
+| `enable_backup_dr` / `gke_backup_delete_lock_days` / `gke_backup_retention_locked` | `bool` / `number` | `false` / `0` / `null` | Coffres WORM (quotidien + DR `dr_region`), Backup for GKE et plan Backup & DR VM Bastion (`backup_vault_effective_time`, `backup_vault_access_restriction`). |
+| `enable_kms` / `kms_key_name` / `kms_protection_level` | `bool` / `string` | `false` / `""` / `"SOFTWARE"` | CMEK managé (rotation `kms_rotation_period = "7776000s"`) en mode `SOFTWARE` ou **`HSM`** (FIPS 140-2 Level 3). |
+| `enable_artifact_registry` | `bool` | `true` | Dépôt Docker régional avec règles de nettoyage, tags immuables si `deletion_protection = true` et IAM lecteur. |
+| `enable_ai_governance` / `enable_agent_engine_staging` / `enable_pt_smoothing_queue` | `bool` | `false` / `true` / `true` | Model Armor, Secret Manager régional (CMEK), bucket staging Agent Engine/ADK, file Cloud Tasks PT smoothing, Discovery Engine et VPC-SC (`enable_vpc_sc`, `access_policy_id`). |
+| `restrict_bigquery_default_access` / `bigquery_owner_members` | `bool` / `list` | `true` / `[]` | Politique IAM autoritaire BigQuery retirant `projectReaders`/`projectWriters` par défaut sur les datasets Lakehouse et Logs. |
+| `deletion_protection` / `force_destroy` / `labels` | `bool` / `map` | `false` / `false` / `{...}` | Garde-fous de destruction (Prod vs Sandbox) et labels FinOps globaux. |
 
 ---
 
 ## Outputs Plug-and-Play (`outputs.tf`)
 
-Les sorties sont conçues pour être injectées directement dans les scripts de déploiement des applications clientes (`terraform output -raw <nom>`) sans nécessiter de parsing manuel :
+Les 52 sorties sont conçues pour être injectées directement dans les scripts applicatifs (`terraform output -raw <nom>`) sans parsing manuel :
 
 | Output | Description & Utilisation Aval |
 | :--- | :--- |
-| `vpc_network_name` / `subnet_name` | Noms courts du VPC et du sous-réseau (pour `--network` et `--subnet` avec Cloud Run Direct VPC Egress). |
-| `external_ip` / `external_ip_name` | Adresse IPv4 externe et son nom court (pour l'annotation Kubernetes `ingress.global-static-ip-name`). |
-| `waf_policy_id` / `waf_policy_name` | URI complet et nom court de la stratégie Cloud Armor WAF (pour l'objet `BackendConfig` GKE). |
-| `ssl_certificate_name` | Nom du certificat SSL managé (pour l'annotation Kubernetes `ingress.gcp.kubernetes.io/pre-shared-cert`). |
-| `lakehouse_dataset_id` | Identifiant du dataset BigQuery Lakehouse (`{prefix}_lakehouse`). |
-| `rag_bucket_name` / `rag_bucket_url` | Nom et URL `gs://` du bucket Cloud Storage dédié aux documents RAG. |
-| `artifacts_bucket_name` / `artifacts_bucket_url` | Nom et URL `gs://` du bucket Cloud Storage dédié aux artefacts et caches d'évaluation IA. |
-| `gke_cluster_name` / `gke_cluster_endpoint` | Nom et endpoint privé du cluster GKE Autopilot. |
-| `gke_get_credentials_command` | Commande `gcloud container clusters get-credentials ... --internal-ip` prête à exécuter. |
-| `gke_app_service_account_email` | Email du Google Service Account pour GKE Workload Identity. |
-| `workload_identity_pool` | Pool Workload Identity du projet (`{project_id}.svc.id.goog`). |
-| `cloudrun_service_name` / `cloudrun_service_uri` | Nom et URL HTTPS du service Cloud Run v2. |
-| `cloudrun_service_account_email` | Email du Service Account dédié au service Cloud Run. |
-| `bastion_ssh_command` | Commande `gcloud compute ssh ... --tunnel-through-iap` pour se connecter au bastion privé. |
-| `bastion_name` / `bastion_zone` | Nom court de la VM Bastion et zone de déploiement (pour scripts d'automatisation IAP). |
-| `project_id` / `region` | Identifiant du projet Google Cloud et région primaire de déploiement. |
-| `kms_keyring_id` / `kms_crypto_key_id` | Identifiants du KeyRing et de la clé Cloud KMS CMEK active (gérée ou fournie). |
+| `vpc_network_name` / `subnet_name` / `restricted_dns_zone_name` | Noms du VPC, du sous-réseau (Cloud Run Direct VPC Egress) et de la zone DNS privée `restricted.googleapis.com` (VPC-SC). |
+| `external_ip` / `external_ip_name` / `ssl_certificate_name` | IPv4 externe globale, nom court et certificat SSL managé (annotations Kubernetes Ingress ou Cloud Run HTTPS LB). |
+| `waf_policy_id` / `waf_policy_name` | URI complet et nom court de la stratégie Cloud Armor WAF (`BackendConfig` GKE ou Backend Service Cloud Run). |
+| `cloudrun_service_name` / `cloudrun_service_uri` / `cloudrun_service_account_email` | Nom, URI et Service Account dédié du service Cloud Run v2. |
+| `cloudrun_https_url` / `cloudrun_lb_backend_service_id` | URL HTTPS et ID du Backend Service de l'External HTTPS LB (Serverless NEG + WAF + IAP) devant Cloud Run. |
+| `lakehouse_dataset_id` / `bigquery_vector_table_id` / `bigquery_vector_table_fqn` | Dataset BigQuery Lakehouse et table vectorielle `rag_embeddings` (prête pour `VECTOR_SEARCH`). |
+| `rag_bucket_name` / `rag_bucket_url` / `artifacts_bucket_name` | Buckets Cloud Storage RAG documents et artefacts IA (UBLA, PAP, versioning, CMEK). |
+| `gke_cluster_name` / `gke_get_credentials_command` / `gke_app_service_account_email` | Cluster privé GKE Autopilot, commande `gcloud ... --internal-ip` et GSA Workload Identity (`gke_kubernetes_namespace`, `gke_kubernetes_service_account`, `workload_identity_pool`). |
+| `bastion_ssh_command` / `bastion_name` / `bastion_zone` | Commande IAP SSH et identifiants du Bastion privé Debian 13 (CMEK). |
+| `kms_keyring_id` / `kms_crypto_key_id` | KeyRing et clé Cloud KMS CMEK active (`SOFTWARE` ou `HSM`). |
 | `artifact_registry_repository_id` / `artifact_registry_repository_url` | Identifiant court et URL Docker complète du dépôt Artifact Registry régional. |
-| `model_armor_template_name` / `ai_governance_secret_name` | Noms complets du template Model Armor et du secret régional Secret Manager. |
-| `vpc_sc_perimeter_name` | Nom du périmètre VPC Service Controls (si `enable_vpc_sc = true` et `access_policy_id` fourni). |
-| `agentic_platform_config` | Objet JSON structuré (endpoints Vertex AI, BigQuery Lakehouse, buckets GCS, Artifact Registry, Model Armor et Workload Identity) consommé par les Swarms **Google ADK 2.0** (`civiclens`) et **CRAG** (`app-rag-comparison`). |
+| `model_armor_template_name` / `ai_governance_secret_name` / `vpc_sc_perimeter_name` | Garde-fou Model Armor, secret régional Secret Manager et périmètre VPC-SC. |
+| `agent_engine_staging_bucket_url` / `pt_smoothing_queue_id` | Bucket GCS staging Vertex AI Agent Engine / ADK et file Cloud Tasks de lissage Provisioned Throughput. |
+| `monitoring_dashboard_id` / `model_armor_blocks_metric_name` / `budget_id` | Cockpit Cloud Monitoring (avec 4 widgets GenAI), métrique log-based Model Armor et budget FinOps. |
+| `backup_daily_vault_id` / `backup_geo_dr_vault_id` / `gke_backup_plan_id` / `vm_backup_plan_id` / `bastion_backup_association_id` | Coffres WORM, plan Backup for GKE et plan/association Backup & DR VM du Bastion. |
+| `agentic_platform_config` | Contrat JSON unifié (endpoints Vertex AI, `vertex_ai_data_residency`, modèles GA 2026 `gemini-4-argon` / `gemini-3.8-flash` / `gemini-embedding-2`, `bigquery_vector_table_id`, buckets GCS, Artifact Registry, Model Armor, Agent Engine Staging, PT Queue et Workload Identity `ai-workloads/ai-workload-sa`). |
 
 
 ---
@@ -281,7 +259,7 @@ Lors d'une démonstration client ou d'un atelier d'architecture, copiez-collez d
 1. **Scénario 1 — Démontrer l'Audit SecOps & Cloud Armor (`secops-auditor`)** :
    > 💬 *Prompt à copier dans Jetski / Antigravity / Gemini CLI :*
    > `"Invoque le sous-agent secops-auditor pour auditer modules/security-waf/main.tf et vérifier pourquoi les uploads de fichiers PDF sur /api/documents/upload ne sont pas bloqués par la règle OWASP SQLi/XSS de Cloud Armor."`
-   - **Résultat démontré** : L'agent inspecte la règle de priorité Cloud Armor, explique l'exclusion ciblée `request.path.matches('/api/documents/upload')` (Pattern *Experience Before Theory*) et valide l'absence d'IP publique.
+   - **Résultat démontré** : L'agent inspecte la règle de priorité Cloud Armor, explique l'exclusion POST exacte `!(request.method == 'POST' && (request.path == '/api/documents/upload'))` sur les règles body-sensibles XSS/Protocol Attack (Pattern *Experience Before Theory*) et valide l'absence d'IP publique.
 
 2. **Scénario 2 — Démontrer l'Arbitrage FinOps Serverless vs Enterprise (`finops-advisor`)** :
    > 💬 *Prompt à copier dans Jetski / Antigravity / Gemini CLI :*

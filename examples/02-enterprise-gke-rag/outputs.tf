@@ -47,3 +47,23 @@ output "ai_governance_secret_name" {
   description = "Secret Manager baseline secret resource name (if enabled)."
   value       = try(module.ai_governance[0].secret_name, null)
 }
+
+output "restricted_dns_zone_name" {
+  description = "Private Cloud DNS zone name for restricted.googleapis.com (if enabled)."
+  value       = module.networking.restricted_dns_zone_name
+}
+
+output "bigquery_vector_table_fqn" {
+  description = "Fully qualified BigQuery RAG embeddings table (<project>.<dataset>.<table>)."
+  value       = module.data_ai.vector_table_fqn
+}
+
+output "agent_engine_staging_bucket_url" {
+  description = "Vertex AI Agent Engine staging GCS bucket URL (if enabled)."
+  value       = try(module.ai_governance[0].agent_engine_staging_bucket_url, null)
+}
+
+output "pt_smoothing_queue_id" {
+  description = "Cloud Tasks queue ID for Vertex AI Provisioned Throughput burst smoothing (if enabled)."
+  value       = try(module.ai_governance[0].pt_smoothing_queue_id, null)
+}
