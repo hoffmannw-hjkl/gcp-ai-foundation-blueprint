@@ -76,9 +76,9 @@ variable "enable_firewall_logs" {
 }
 
 variable "nat_log_filter" {
-  description = "Cloud NAT logging filter level (ALL, ERRORS_ONLY, or TRANSLATIONS_ONLY)."
+  description = "Cloud NAT logging filter level (ERRORS_ONLY by default for FinOps cost control, ALL for full enterprise audit, or TRANSLATIONS_ONLY)."
   type        = string
-  default     = "ALL"
+  default     = "ERRORS_ONLY"
 
   validation {
     condition     = contains(["ALL", "ERRORS_ONLY", "TRANSLATIONS_ONLY"], var.nat_log_filter)
@@ -114,4 +114,10 @@ variable "internal_allowed_udp_ports" {
   description = "Explicit list of internal UDP ports allowed between VPC primary, pods, and services ranges."
   type        = list(string)
   default     = ["53"]
+}
+
+variable "enable_restricted_googleapis_dns" {
+  description = "Create a Private Cloud DNS zone for googleapis.com pointing to restricted.googleapis.com (199.36.153.4/30) and a custom VPC route to support VPC Service Controls without public API egress."
+  type        = bool
+  default     = false
 }

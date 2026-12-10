@@ -3,9 +3,19 @@ output "instance_id" {
   value       = google_compute_instance.bastion.id
 }
 
+output "instance_self_link" {
+  description = "The self_link URI of the bastion VM instance."
+  value       = google_compute_instance.bastion.self_link
+}
+
 output "instance_name" {
   description = "The name of the bastion VM instance."
   value       = google_compute_instance.bastion.name
+}
+
+output "boot_disk_kms_key_self_link" {
+  description = "Cloud KMS CryptoKey ID configured on the bastion boot disk (or null if Google-managed)."
+  value       = try(google_compute_instance.bastion.boot_disk[0].kms_key_self_link, null)
 }
 
 output "private_ip" {

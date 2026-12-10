@@ -84,6 +84,18 @@ variable "enable_cloudrun_cmek" {
   default     = false
 }
 
+variable "enable_bastion_cmek" {
+  description = "Grant roles/cloudkms.cryptoKeyEncrypterDecrypter to the Compute Engine Google-managed service agent (service-<project_number>@compute-system.iam.gserviceaccount.com) for CMEK-encrypted VM boot disks (e.g. Bastion)."
+  type        = bool
+  default     = false
+}
+
+variable "manage_sibling_service_apis" {
+  description = "Whether this module enables sibling GCP service APIs (storage, bigquery, artifactregistry, secretmanager, gkebackup, container, run). Keep true for standalone usage; set false in root compositions where sibling modules already manage those google_project_service resources."
+  type        = bool
+  default     = true
+}
+
 variable "additional_encrypter_decrypter_members" {
   description = "Optional map of additional IAM members (keyed by static label) granted roles/cloudkms.cryptoKeyEncrypterDecrypter on the CMEK key."
   type        = map(string)

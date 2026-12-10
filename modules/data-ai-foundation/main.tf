@@ -57,6 +57,79 @@ resource "google_bigquery_dataset" "ai_dataset" {
 }
 
 # ------------------------------------------------------------------------------
+# BigQuery Vector Store Table (RAG Chunks & Vertex AI Embeddings)
+# ------------------------------------------------------------------------------
+resource "google_bigquery_table" "rag_embeddings" {
+  count               = var.enable_vector_table ? 1 : 0
+  project             = var.project_id
+  dataset_id          = google_bigquery_dataset.ai_dataset.dataset_id
+  table_id            = var.vector_table_id
+  description         = "Partitioned and clustered BigQuery Vector Store for RAG chunks and Vertex AI embeddings (gemini-embedding-2)."
+  deletion_protection = !var.delete_contents_on_destroy
+
+  time_partitioning {
+    type  = "DAY"
+    field = "created_at"
+  }
+
+  clustering = ["doc_id"]
+
+  dynamic "encryption_configuration" {
+    for_each = local.use_cmek ? [1] : []
+    content {
+      kms_key_name = var.kms_key_name
+    }
+  }
+
+  schema = jsonencode([
+    {
+      name        = "doc_id"
+      type        = "STRING"
+      mode        = "REQUIRED"
+      description = "Logical document identifier."
+    },
+    {
+      name        = "chunk_id"
+      type        = "STRING"
+      mode        = "REQUIRED"
+      description = "Unique chunk identifier within a document."
+    },
+    {
+      name        = "title"
+      type        = "STRING"
+      mode        = "REQUIRED"
+      description = "Human-readable document title."
+    },
+    {
+      name        = "source_uri"
+      type        = "STRING"
+      mode        = "NULLABLE"
+      description = "Origin URI (gs:// bucket object or HTTPS URL)."
+    },
+    {
+      name        = "content"
+      type        = "STRING"
+      mode        = "REQUIRED"
+      description = "Text passage indexed for RAG grounding."
+    },
+    {
+      name        = "embedding"
+      type        = "FLOAT64"
+      mode        = "REPEATED"
+      description = "Dense embedding vector produced by Vertex AI (e.g. gemini-embedding-2)."
+    },
+    {
+      name        = "created_at"
+      type        = "TIMESTAMP"
+      mode        = "REQUIRED"
+      description = "Ingestion timestamp used for daily table partitioning."
+    }
+  ])
+
+  labels = var.labels
+}
+
+# ------------------------------------------------------------------------------
 # Optional Authoritative BigQuery Dataset IAM Policy (Strips projectReaders/projectWriters)
 # Uses google_bigquery_dataset_iam_policy (not inline access{}) to avoid perpetual
 # Terraform diff loops while authoritatively removing default projectViewer/projectEditor ACLs.

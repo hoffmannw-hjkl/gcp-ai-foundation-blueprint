@@ -115,3 +115,39 @@ variable "excluded_upload_paths" {
   }
 }
 
+variable "enable_cloudrun_lb" {
+  description = "Provision an External Application Load Balancer stack (Serverless NEG, Backend Service with Cloud Armor WAF & optional IAP, URL Map, and HTTPS frontend when domain_name is set) fronting a Cloud Run service."
+  type        = bool
+  default     = false
+}
+
+variable "cloudrun_service_name" {
+  description = "Name of the target Cloud Run service attached to the Serverless NEG when enable_cloudrun_lb is true."
+  type        = string
+  default     = ""
+}
+
+variable "cloudrun_region" {
+  description = "GCP region where the target Cloud Run service and Serverless NEG are located."
+  type        = string
+  default     = "europe-west1"
+}
+
+variable "enable_cloudrun_iap" {
+  description = "Enable Identity-Aware Proxy (IAP) on the Cloud Run External HTTPS Load Balancer backend service."
+  type        = bool
+  default     = true
+}
+
+variable "enable_cloudrun_https_proxy" {
+  description = "Explicitly toggle Target HTTPS Proxy and Global Forwarding Rule for the Cloud Run LB (when null, automatically enabled if enable_cloudrun_lb is true, domain_name is non-empty, and create_external_ip is true)."
+  type        = bool
+  default     = null
+}
+
+variable "cloudrun_iap_members" {
+  description = "Optional additional IAM principals granted roles/iap.httpsResourceAccessor strictly on the Cloud Run LB backend service (accepts bare email prefixed with user:, or explicit user:, group:, serviceAccount:, or domain: member)."
+  type        = list(string)
+  default     = []
+}
+

@@ -113,3 +113,15 @@ variable "dataset_viewer_members" {
   default     = []
 }
 
+variable "enable_vector_table" {
+  description = "Provision a partitioned and clustered BigQuery table for RAG document chunks and Vertex AI FLOAT64 embeddings (compatible with BigQuery VECTOR_SEARCH)."
+  type        = bool
+  default     = true
+}
+
+variable "vector_table_id" {
+  description = "Table ID for the BigQuery RAG embeddings vector store inside the AI Lakehouse dataset."
+  type        = string
+  default     = "rag_embeddings"
+}
+

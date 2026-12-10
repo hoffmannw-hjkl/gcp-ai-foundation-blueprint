@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-workloads
+  labels:
+    app.kubernetes.io/part-of: gcp-ai-foundation-blueprint
+    pod-security.kubernetes.io/enforce: restricted

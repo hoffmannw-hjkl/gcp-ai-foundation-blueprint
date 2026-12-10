@@ -55,3 +55,26 @@ variable "enable_firewall_logs" {
   type        = bool
   default     = true
 }
+
+variable "enable_cmek" {
+  description = "Explicitly toggle Cloud KMS CMEK encryption on the bastion boot disk (avoids unknown-at-plan-time expressions when kms_key_name comes from a managed KMS module)."
+  type        = bool
+  default     = null
+}
+
+variable "kms_key_name" {
+  description = "Optional Cloud KMS CryptoKey ID (CMEK) for encrypting the bastion VM boot disk."
+  type        = string
+  default     = ""
+}
+
+variable "boot_disk_type" {
+  description = "Compute Engine persistent disk type for the bastion VM boot disk (default pd-balanced for optimal price/IOPS balance)."
+  type        = string
+  default     = "pd-balanced"
+
+  validation {
+    condition     = contains(["pd-standard", "pd-balanced", "pd-ssd", "hyperdisk-balanced"], var.boot_disk_type)
+    error_message = "boot_disk_type must be one of pd-standard, pd-balanced, pd-ssd, or hyperdisk-balanced."
+  }
+}

@@ -11,6 +11,222 @@ terraform {
 locals {
   use_cmek             = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
   effective_dataset_id = var.create_log_dataset ? try(google_bigquery_dataset.logs[0].dataset_id, "") : var.existing_bigquery_dataset_id
+  effective_log_filter = var.exclude_vpc_flow_logs ? "${var.log_filter} AND NOT (logName:\"compute.googleapis.com%2Fvpc_flows\")" : var.log_filter
+
+  base_widgets = [
+    {
+      title = "GKE / Pods - CPU Utilization (mcores)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"kubernetes.io/container/cpu/core_usage_time\" resource.type=\"k8s_container\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "$${resource.label.pod_name}"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "CPU Cores", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "GKE / Pods - Memory Usage (Bytes)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"kubernetes.io/container/memory/used_bytes\" resource.type=\"k8s_container\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_MEAN" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "$${resource.label.pod_name}"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Memory (Bytes)", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Ingress & WAF - Request Count (req/s by response class)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
+              }
+            }
+            plotType       = "STACKED_BAR"
+            legendTemplate = "HTTP $${metric.label.response_code_class}"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Requests / sec", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Ingress - Backend Latencies P95 (ms)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"loadbalancing.googleapis.com/https/backend_latencies\" resource.type=\"https_lb_rule\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_PERCENTILE_95" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "Latency P95 (ms)"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Latency (ms)", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Cloud Storage RAG Documents - Total Bytes"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"storage.googleapis.com/storage/total_bytes\" resource.type=\"gcs_bucket\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "300s", perSeriesAligner = "ALIGN_MEAN" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "$${resource.label.bucket_name}"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Total Bytes", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Cloud Run - Invocations (req/s)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"run.googleapis.com/request_count\" resource.type=\"cloud_run_revision\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "Invocations $${resource.label.service_name}"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Invocations / sec", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Cloud Run - Container CPU Utilization (P95)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"run.googleapis.com/container/cpu/utilizations\" resource.type=\"cloud_run_revision\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_PERCENTILE_95" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "CPU P95 $${resource.label.service_name}"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "CPU Utilization", scale = "LINEAR" }
+      }
+    }
+  ]
+
+  genai_widgets = [
+    {
+      title = "Vertex AI - Model Invocations (req/s & HTTP 429)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"aiplatform.googleapis.com/publisher/online_serving/model_invocation_count\" resource.type=\"aiplatform.googleapis.com/PublisherModel\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
+              }
+            }
+            plotType       = "STACKED_BAR"
+            legendTemplate = "$${resource.label.model_user_id} ($${metric.label.response_code})"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Invocations / sec", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Vertex AI - Token Consumption (Input / Output)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"aiplatform.googleapis.com/publisher/online_serving/token_count\" resource.type=\"aiplatform.googleapis.com/PublisherModel\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
+              }
+            }
+            plotType       = "STACKED_AREA"
+            legendTemplate = "$${resource.label.model_user_id} ($${metric.label.type})"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Tokens / sec", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Vertex AI - Model Serving Latencies P95 (ms)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"aiplatform.googleapis.com/publisher/online_serving/latencies\" resource.type=\"aiplatform.googleapis.com/PublisherModel\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_PERCENTILE_95" }
+              }
+            }
+            plotType       = "LINE"
+            legendTemplate = "$${resource.label.model_user_id} P95"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Latency (ms)", scale = "LINEAR" }
+      }
+    },
+    {
+      title = "Model Armor - Blocked Prompts & Responses (MATCH_FOUND)"
+      xyChart = {
+        dataSets = [
+          {
+            timeSeriesQuery = {
+              timeSeriesFilter = {
+                filter      = "metric.type=\"logging.googleapis.com/user/${try(google_logging_metric.model_armor_blocks[0].name, "${var.sink_name}_model_armor_blocks")}\" project=\"${var.project_id}\""
+                aggregation = { alignmentPeriod = "300s", perSeriesAligner = "ALIGN_SUM" }
+              }
+            }
+            plotType       = "STACKED_BAR"
+            legendTemplate = "Blocked Events (5m)"
+          }
+        ]
+        timeshiftDuration = "0s"
+        yAxis             = { label = "Blocked Count", scale = "LINEAR" }
+      }
+    }
+  ]
 }
 
 # ------------------------------------------------------------------------------
@@ -46,7 +262,7 @@ resource "google_logging_project_sink" "bq_sink" {
   name        = var.sink_name
   project     = var.project_id
   destination = "bigquery.googleapis.com/projects/${var.project_id}/datasets/${local.effective_dataset_id}"
-  filter      = var.log_filter
+  filter      = local.effective_log_filter
 
   unique_writer_identity = true
 
@@ -145,16 +361,16 @@ resource "google_monitoring_alert_policy" "high_error_rate" {
 resource "google_monitoring_alert_policy" "high_latency" {
   count        = var.alert_email_address != "" ? 1 : 0
   project      = var.project_id
-  display_name = "AI Foundation - High P95 Latency Alert"
+  display_name = "AI Foundation - High P95 Latency Alert (>${var.high_latency_threshold_ms}ms)"
   combiner     = "OR"
 
   conditions {
-    display_name = "P95 Backend Latency > 3000ms over 5m"
+    display_name = "P95 Backend Latency > ${var.high_latency_threshold_ms}ms over 5m"
     condition_threshold {
       filter          = "metric.type=\"loadbalancing.googleapis.com/https/backend_latencies\" resource.type=\"https_lb_rule\""
       duration        = "300s"
       comparison      = "COMPARISON_GT"
-      threshold_value = 3000
+      threshold_value = var.high_latency_threshold_ms
       trigger {
         count = 1
       }
@@ -202,6 +418,50 @@ resource "google_monitoring_alert_policy" "cloudrun_high_error_rate" {
 }
 
 # ------------------------------------------------------------------------------
+# GenAI SecOps: Model Armor Log-Based Metric & Spike Alert Policy
+# ------------------------------------------------------------------------------
+resource "google_logging_metric" "model_armor_blocks" {
+  count       = var.enable_genai_observability ? 1 : 0
+  project     = var.project_id
+  name        = "${var.sink_name}_model_armor_blocks"
+  description = "Counts prompts and model responses blocked by Model Armor guardrails (MATCH_FOUND)."
+  filter      = "protoPayload.serviceName=\"modelarmor.googleapis.com\" AND (protoPayload.response.sanitizationResult.filterMatchState=\"MATCH_FOUND\" OR jsonPayload.filterMatchState=\"MATCH_FOUND\")"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+}
+
+resource "google_monitoring_alert_policy" "model_armor_blocks" {
+  count        = var.alert_email_address != "" && var.enable_genai_observability ? 1 : 0
+  project      = var.project_id
+  display_name = "AI Foundation - Model Armor Blocked Prompts Spike (>${var.model_armor_alert_threshold}/5m)"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Model Armor blocked prompts/responses > ${var.model_armor_alert_threshold} over 5m"
+    condition_threshold {
+      filter          = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.model_armor_blocks[0].name}\""
+      duration        = "0s"
+      comparison      = "COMPARISON_GT"
+      threshold_value = var.model_armor_alert_threshold
+      trigger {
+        count = 1
+      }
+      aggregations {
+        alignment_period     = "300s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email[0].id]
+}
+
+# ------------------------------------------------------------------------------
 # Unified Cloud Monitoring Dashboard
 # ------------------------------------------------------------------------------
 resource "google_monitoring_dashboard" "ai_dashboard" {
@@ -211,141 +471,7 @@ resource "google_monitoring_dashboard" "ai_dashboard" {
     displayName = var.dashboard_display_name
     gridLayout = {
       columns = "2"
-      widgets = [
-        {
-          title = "GKE / Pods - CPU Utilization (mcores)"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"kubernetes.io/container/cpu/core_usage_time\" resource.type=\"k8s_container\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
-                  }
-                }
-                plotType       = "LINE"
-                legendTemplate = "$${resource.label.pod_name}"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "CPU Cores", scale = "LINEAR" }
-          }
-        },
-        {
-          title = "GKE / Pods - Memory Usage (Bytes)"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"kubernetes.io/container/memory/used_bytes\" resource.type=\"k8s_container\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_MEAN" }
-                  }
-                }
-                plotType       = "LINE"
-                legendTemplate = "$${resource.label.pod_name}"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "Memory (Bytes)", scale = "LINEAR" }
-          }
-        },
-        {
-          title = "Ingress & WAF - Request Count (req/s by response class)"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"loadbalancing.googleapis.com/https/request_count\" resource.type=\"https_lb_rule\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
-                  }
-                }
-                plotType       = "STACKED_BAR"
-                legendTemplate = "HTTP $${metric.label.response_code_class}"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "Requests / sec", scale = "LINEAR" }
-          }
-        },
-        {
-          title = "Ingress - Backend Latencies P95 (ms)"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"loadbalancing.googleapis.com/https/backend_latencies\" resource.type=\"https_lb_rule\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_PERCENTILE_95" }
-                  }
-                }
-                plotType       = "LINE"
-                legendTemplate = "Latency P95 (ms)"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "Latency (ms)", scale = "LINEAR" }
-          }
-        },
-        {
-          title = "Cloud Storage RAG Documents - Total Bytes"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"storage.googleapis.com/storage/total_bytes\" resource.type=\"gcs_bucket\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "300s", perSeriesAligner = "ALIGN_MEAN" }
-                  }
-                }
-                plotType       = "LINE"
-                legendTemplate = "$${resource.label.bucket_name}"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "Total Bytes", scale = "LINEAR" }
-          }
-        },
-        {
-          title = "Cloud Run - Invocations (req/s)"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"run.googleapis.com/request_count\" resource.type=\"cloud_run_revision\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_RATE" }
-                  }
-                }
-                plotType       = "LINE"
-                legendTemplate = "Invocations $${resource.label.service_name}"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "Invocations / sec", scale = "LINEAR" }
-          }
-        },
-        {
-          title = "Cloud Run - Container CPU Utilization (P95)"
-          xyChart = {
-            dataSets = [
-              {
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter      = "metric.type=\"run.googleapis.com/container/cpu/utilizations\" resource.type=\"cloud_run_revision\" project=\"${var.project_id}\""
-                    aggregation = { alignmentPeriod = "60s", perSeriesAligner = "ALIGN_PERCENTILE_95" }
-                  }
-                }
-                plotType       = "LINE"
-                legendTemplate = "CPU P95 $${resource.label.service_name}"
-              }
-            ]
-            timeshiftDuration = "0s"
-            yAxis             = { label = "CPU Utilization", scale = "LINEAR" }
-          }
-        }
-      ]
+      widgets = concat(local.base_widgets, var.enable_genai_observability ? local.genai_widgets : [])
     }
   })
 }
