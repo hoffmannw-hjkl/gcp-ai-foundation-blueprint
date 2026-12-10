@@ -38,6 +38,146 @@ function setUploadButtonBusy(btn) {
   );
 }
 
+function formatRetrievalEngineLabel(engine) {
+  switch (engine) {
+    case 'bigquery_vector_search':
+      return 'BigQuery VECTOR_SEARCH';
+    case 'vertex_embeddings_hybrid':
+      return 'Vertex AI Embeddings + Hybride RRF';
+    default:
+      return 'Fallback Lexical (hors-ligne)';
+  }
+}
+
+function updateHeaderRuntimePill(meta) {
+  const pill = document.getElementById('runtime-status-pill');
+  const dot = document.getElementById('runtime-status-dot');
+  const text = document.getElementById('runtime-status-text');
+  const armorText = document.getElementById('model-armor-header-text');
+  const gcsBadge = document.getElementById('gcs-persist-badge');
+  if (!pill || !dot || !text) return;
+
+  if (meta.generation_mode === 'vertex_ai_live') {
+    pill.className = 'flex items-center space-x-1.5 text-emerald-300 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/30';
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+    text.textContent = `Vertex AI Live (${meta.model || 'gemini-3.8-flash'})`;
+  } else if (meta.generation_mode === 'model_armor_blocked') {
+    pill.className = 'flex items-center space-x-1.5 text-rose-300 bg-rose-500/10 px-2.5 py-1 rounded-full border border-rose-500/30';
+    dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+    text.textContent = 'Bloqué par Model Armor';
+  } else if (meta.generation_mode === 'local_fallback') {
+    pill.className = 'flex items-center space-x-1.5 text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/30';
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+    text.textContent = 'Mode Fallback Local (Hors-ligne)';
+  } else {
+    pill.className = 'flex items-center space-x-1.5 text-cyan-300 bg-cyan-500/10 px-2.5 py-1 rounded-full border border-cyan-500/30';
+    dot.className = 'w-2 h-2 rounded-full bg-cyan-400';
+    text.textContent = `Prêt (${meta.model || 'gemini-3.8-flash'})`;
+  }
+
+  if (armorText) {
+    armorText.textContent = meta.model_armor_active
+      ? 'WAF + Model Armor Actifs'
+      : 'Cloud Armor WAF Actif';
+  }
+  if (gcsBadge && typeof meta.gcs_persisted === 'boolean') {
+    gcsBadge.textContent = meta.gcs_persisted ? 'GCS Sync' : 'Local';
+    gcsBadge.className = meta.gcs_persisted
+      ? 'flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+      : 'flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+  }
+}
+
+function renderRuntimeTelemetryBanner(container, meta) {
+  container.classList.remove('hidden');
+  const isLive = meta.generation_mode === 'vertex_ai_live';
+  const isBlocked = meta.generation_mode === 'model_armor_blocked';
+
+  if (isLive) {
+    container.className = 'flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border text-[11px] bg-emerald-500/10 border-emerald-500/30 text-emerald-200';
+  } else if (isBlocked) {
+    container.className = 'flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border text-[11px] bg-rose-500/10 border-rose-500/30 text-rose-200';
+  } else {
+    container.className = 'flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border text-[11px] bg-amber-500/10 border-amber-500/30 text-amber-200';
+  }
+
+  const modeBadge = document.createElement('span');
+  modeBadge.className = 'font-semibold flex items-center space-x-1.5';
+  if (isLive) {
+    modeBadge.append(
+      createIcon('fa-solid fa-bolt text-emerald-400'),
+      Object.assign(document.createElement('span'), { textContent: `Vertex AI Live · ${meta.model || 'gemini-3.8-flash'}` })
+    );
+  } else if (isBlocked) {
+    modeBadge.append(
+      createIcon('fa-solid fa-shield-virus text-rose-400'),
+      Object.assign(document.createElement('span'), { textContent: 'Model Armor : Contenu Bloqué' })
+    );
+  } else {
+    modeBadge.append(
+      createIcon('fa-solid fa-triangle-exclamation text-amber-400'),
+      Object.assign(document.createElement('span'), { textContent: 'FALLBACK LOCAL (Aucun appel Vertex AI live)' })
+    );
+  }
+
+  const engineChip = document.createElement('span');
+  engineChip.className = 'px-2 py-0.5 rounded-full bg-slate-950/70 border border-slate-700/80 text-slate-200';
+  engineChip.textContent = `Retrieval : ${formatRetrievalEngineLabel(meta.retrieval_engine)}`;
+
+  const nodes = [modeBadge, engineChip];
+
+  if (meta.embedding_model) {
+    const embChip = document.createElement('span');
+    embChip.className = 'px-2 py-0.5 rounded-full bg-slate-950/70 border border-slate-700/80 text-slate-300';
+    embChip.textContent = `Embeddings : ${meta.embedding_model}`;
+    nodes.push(embChip);
+  }
+
+  if (meta.gcs_persisted) {
+    const gcsChip = document.createElement('span');
+    gcsChip.className = 'px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-700/60 text-emerald-300';
+    gcsChip.textContent = 'GCS Persisté';
+    nodes.push(gcsChip);
+  }
+
+  if (meta.bigquery_enabled) {
+    const bqChip = document.createElement('span');
+    bqChip.className = 'px-2 py-0.5 rounded-full bg-blue-950/70 border border-blue-700/60 text-blue-300';
+    bqChip.textContent = 'BigQuery Vector Actif';
+    nodes.push(bqChip);
+  }
+
+  if (meta.model_armor_active) {
+    const armorNote = document.createElement('span');
+    armorNote.className = 'px-2 py-0.5 rounded-full bg-indigo-950/80 border border-indigo-500/40 text-indigo-200';
+    armorNote.textContent = 'Model Armor actif (réponse tamponnée pour validation sécurité)';
+    nodes.push(armorNote);
+  }
+
+  container.replaceChildren(...nodes);
+  updateHeaderRuntimePill(meta);
+}
+
+async function loadHealthStatus() {
+  try {
+    const res = await fetch('/healthz');
+    if (!res.ok) return;
+    const h = await res.json();
+    const bucketEl = document.getElementById('rag-bucket-display');
+    if (bucketEl && h.rag_bucket) {
+      bucketEl.textContent = `gs://${h.rag_bucket}`;
+    }
+    updateHeaderRuntimePill({
+      generation_mode: 'ready',
+      model: h.model,
+      model_armor_active: h.model_armor_active,
+      gcs_persisted: h.gcs_persisted
+    });
+  } catch (_) {
+    // Ignore transient healthz errors during local startup
+  }
+}
+
 async function loadDocuments() {
   const res = await fetch('/api/documents');
   if (!res.ok) return;
@@ -240,6 +380,9 @@ async function renderRAGResponse(query) {
     Object.assign(document.createElement('span'), { textContent: 'Consultation du corpus documentaire...' })
   );
 
+  const metaEl = document.createElement('div');
+  metaEl.className = 'hidden';
+
   const retrievalEl = document.createElement('div');
   retrievalEl.className = 'hidden flex-wrap gap-2 text-xs';
 
@@ -249,12 +392,18 @@ async function renderRAGResponse(query) {
   const sourcesEl = document.createElement('div');
   sourcesEl.className = 'hidden pt-3 border-t border-slate-800/80 text-xs';
 
-  panel.append(statusEl, retrievalEl, textEl, sourcesEl);
+  panel.append(metaEl, statusEl, retrievalEl, textEl, sourcesEl);
   resDiv.append(avatar, panel);
   c.appendChild(resDiv);
   c.scrollTop = c.scrollHeight;
 
   const eventSource = new EventSource(`/api/chat/stream?q=${encodeURIComponent(query)}`);
+
+  eventSource.addEventListener('meta', (e) => {
+    const meta = JSON.parse(e.data);
+    renderRuntimeTelemetryBanner(metaEl, meta);
+    c.scrollTop = c.scrollHeight;
+  });
 
   eventSource.addEventListener('status', (e) => {
     const d = JSON.parse(e.data);
@@ -360,10 +509,13 @@ async function renderSplitResponse(query) {
   rightHint.className = 'text-[11px] text-slate-400 italic';
   rightHint.textContent = 'Compréhension, synthèse et citations contextuelles :';
 
+  const splitMetaEl = document.createElement('div');
+  splitMetaEl.className = 'hidden';
+
   const ragEl = document.createElement('div');
   ragEl.className = 'text-xs text-slate-200 leading-relaxed whitespace-pre-wrap';
 
-  rightCol.append(rightHeader, rightHint, ragEl);
+  rightCol.append(rightHeader, rightHint, splitMetaEl, ragEl);
 
   grid.append(leftCol, rightCol);
   splitDiv.append(topBar, grid);
@@ -408,6 +560,12 @@ async function renderSplitResponse(query) {
   // 2. Stream RAG
   const eventSource = new EventSource(`/api/chat/stream?q=${encodeURIComponent(query)}`);
 
+  eventSource.addEventListener('meta', (e) => {
+    const meta = JSON.parse(e.data);
+    renderRuntimeTelemetryBanner(splitMetaEl, meta);
+    c.scrollTop = c.scrollHeight;
+  });
+
   eventSource.addEventListener('token', (e) => {
     ragEl.textContent += String(JSON.parse(e.data));
     c.scrollTop = c.scrollHeight;
@@ -435,5 +593,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('file-picker').addEventListener('change', handleFileSelect);
   document.getElementById('btn-submit-upload').addEventListener('click', submitUpload);
 
+  loadHealthStatus();
   loadDocuments();
 });
