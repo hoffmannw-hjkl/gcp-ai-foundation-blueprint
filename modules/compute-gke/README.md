@@ -11,12 +11,15 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 - **Master Authorized Networks** :
   - Restreint l'accès au plan de contrôle Kubernetes aux seules plages CIDR internes autorisées (VPC et Bastion).
 - **Workload Identity Google Cloud** :
-  - Établit une liaison cryptographique sécurisée entre le compte de service Kubernetes (KSA) et le compte de service Google (GSA).
+  - Établit une liaison cryptographique sécurisée entre le compte de service Kubernetes (`kubernetes_namespace = "ai-workloads"` / `kubernetes_service_account = "ai-workload-sa"` par défaut) et le compte de service Google (GSA).
   - Élimine le besoin de clés JSON statiques téléchargées.
-- **Rôles IAM Moindre Privilège** :
-  - `roles/aiplatform.user` : Permet l'inférence via Vertex AI (Gemini 4 / 3.8 Flash, `gemini-embedding-2`, Model Garden).
-  - `roles/bigquery.dataEditor` et `roles/bigquery.jobUser` : Permet de requêter et d'écrire dans le Lakehouse BigQuery (recherche vectorielle).
-  - `roles/storage.objectViewer` : Permet de charger des documents de référence pour le RAG.
+- **Chiffrement Applicatif CMEK & Backup for GKE** :
+  - Supporte `database_encryption` (`ENCRYPTED` via `enable_cmek` / `kms_key_name`) pour chiffrer les Secrets Kubernetes au niveau applicatif.
+  - Synchronise l'addon `gke_backup_agent_config` via `enable_gke_backup` (le plan `google_gke_backup_backup_plan` est géré de manière centralisée dans `modules/backup-dr`).
+- **Rôles IAM Moindre Privilège (Scopés à la Ressource)** :
+  - `roles/aiplatform.user` : Inférence via Vertex AI (Gemini 4 / 3.8 Flash, `gemini-embedding-2`, Model Garden).
+  - `roles/bigquery.dataEditor` (strictement scopé au `dataset_id` via `google_bigquery_dataset_iam_member`) et `roles/bigquery.jobUser`.
+  - `roles/storage.objectUser` (strictement scopé à `rag_bucket_name` et `artifacts_bucket_name` via `google_storage_bucket_iam_member`, jamais au niveau projet).
   - `roles/logging.logWriter` et `roles/monitoring.metricWriter` : Observabilité native.
 
 ## 📥 Entrées (Inputs)
@@ -30,15 +33,21 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 | `subnet_id` | ID ou self_link du sous-réseau primaire | `string` | - | **Oui** |
 | `pods_secondary_range_name` | Nom de la plage secondaire pour les Pods | `string` | `"gke-pods"` | Non |
 | `services_secondary_range_name` | Nom de la plage secondaire pour les Services | `string` | `"gke-services"` | Non |
-| `master_ipv4_cidr_block` | Bloc CIDR /28 dédié au plan de contrôle privé | `string` | `"172.16.254.0/28"` | Non |
-| `enable_private_endpoint` | Utiliser uniquement l'endpoint privé pour le master | `bool` | `false` | Non |
+| `master_ipv4_cidr_block` | Bloc CIDR `/28` dédié au plan de contrôle privé | `string` | `"172.16.254.0/28"` | Non |
+| `enable_private_endpoint` | Utiliser uniquement l'endpoint privé pour le master (désactive l'endpoint public) | `bool` | `false` | Non |
 | `master_authorized_cidr_blocks` | Liste des blocs CIDR autorisés pour `kubectl` | `list(object)` | `[{cidr_block = "10.0.0.0/8", display_name = "internal-vpc-and-bastion"}]` | Non |
 | `kubernetes_namespace` | Namespace Kubernetes pour la liaison Workload Identity | `string` | `"ai-workloads"` | Non |
 | `kubernetes_service_account` | Nom du Service Account Kubernetes (KSA) | `string` | `"ai-workload-sa"` | Non |
 | `deletion_protection` | Protection contre la suppression accidentelle | `bool` | `false` | Non |
-| `enable_gke_backup` | Activer l'agent et le plan de sauvegarde GKE Backup | `bool` | `false` | Non |
+| `enable_gke_backup` | Activer l'addon `gke_backup_agent_config` (synchronisé avec `modules/backup-dr`) | `bool` | `false` | Non |
+| `rag_bucket_name` | Nom du bucket GCS RAG pour IAM scopé (`roles/storage.objectUser`) | `string` | `""` | Non |
+| `artifacts_bucket_name` | Nom du bucket GCS artefacts pour IAM scopé (`roles/storage.objectUser`) | `string` | `""` | Non |
+| `dataset_id` | ID du dataset BigQuery Lakehouse pour IAM scopé (`roles/bigquery.dataEditor`) | `string` | `""` | Non |
+| `enable_dataset_iam` | Activer explicitement le binding IAM dataset BigQuery (`null` = auto) | `bool` | `null` | Non |
+| `enable_rag_bucket_iam` | Activer explicitement le binding IAM bucket RAG (`null` = auto) | `bool` | `null` | Non |
+| `enable_artifacts_bucket_iam` | Activer explicitement le binding IAM bucket artefacts (`null` = auto) | `bool` | `null` | Non |
 | `kms_key_name` | Clé Cloud KMS (CMEK) optionnelle pour `database_encryption` | `string` | `""` | Non |
-| `enable_cmek` | Active explicitement `database_encryption` (CMEK) | `bool` | `null` | Non |
+| `enable_cmek` | Active explicitement `database_encryption` (CMEK, `null` = auto si `kms_key_name` non vide) | `bool` | `null` | Non |
 
 ## 📤 Sorties (Outputs)
 
@@ -50,6 +59,8 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 | `cluster_ca_certificate` | Certificat CA du cluster (sensible) |
 | `workload_service_account_email` | Email du Google Service Account Workload Identity |
 | `workload_service_account_name` | Nom du Google Service Account Workload Identity |
+| `private_endpoint_enabled` | Indique si l'endpoint privé du plan de contrôle est actif |
+| `database_encryption_key_name` | Clé Cloud KMS configurée pour le chiffrement applicatif des Secrets (ou `null`) |
 
 ## 💡 Exemple d'Utilisation
 

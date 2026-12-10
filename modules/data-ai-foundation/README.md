@@ -7,14 +7,18 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 - **Activation Automatisée des APIs Fondatrices** :
   - `aiplatform.googleapis.com` (Vertex AI, Gemini, Model Garden).
   - `bigquery.googleapis.com` (Moteur d'analytique et indexation vectorielle).
-- **BigQuery Lakehouse & Vector Store** :
-  - Dataset régionalisé (`location = var.region`) prêt pour les tables partitionnées et les index vectoriels (`VECTOR_SEARCH`).
-  - Paramétrage de la durée d'expiration des tables (idéal pour nettoyer automatiquement les données de test en démonstration).
+- **BigQuery Lakehouse & Table Vectorielle RAG (`rag_embeddings`)** :
+  - Dataset régionalisé (`location = var.region`) avec chiffrement **CMEK** optionnel (`enable_cmek` / `kms_key_name`) et politique IAM autoritaire (`restrict_default_access`) retirant `projectReaders`/`projectWriters` par défaut.
+  - Table vectorielle `google_bigquery_table.rag_embeddings` activée par défaut (`enable_vector_table = true`, `vector_table_id = "rag_embeddings"`), prête pour `VECTOR_SEARCH` avec Vertex AI (`gemini-embedding-2`) :
+    - Partitionnement quotidien (`time_partitioning.type = "DAY"`) sur `created_at` (`TIMESTAMP REQUIRED`).
+    - Clustering sur `["doc_id"]`.
+    - Schéma structuré : `doc_id`, `chunk_id`, `title`, `source_uri`, `content`, `embedding` (`FLOAT64 REPEATED`), `created_at`.
+    - Chiffrement CMEK hérité (`encryption_configuration`) et `deletion_protection = !var.delete_contents_on_destroy`.
 - **Double Bucket Cloud Storage Sécurisé** :
-  - **Bucket Documents RAG** (`gs://...-rag-docs`) : Stockage des PDFs, textes, bases documentaires et chunks de données brutes avec versioning activé et configuration CORS pour les interfaces d'upload.
-  - **Bucket Modèles & Artefacts** (`gs://...-ai-artifacts`) : Stockage des adaptateurs LoRA, poids de modèles, traces d'évaluation et caches de requêtes avec passage automatique en classe Nearline après 30 jours pour optimiser les coûts.
+  - **Bucket Documents RAG** (`gs://...-rag-docs`) : Stockage des PDFs, textes et bases documentaires avec versioning activé, purge des versions archivées (`num_newer_versions = 3`), chiffrement CMEK et CORS optionnel (`cors_allowed_origins = []` par défaut).
+  - **Bucket Modèles & Artefacts** (`gs://...-ai-artifacts`) : Stockage des adaptateurs LoRA, traces d'évaluation et caches avec cycle de vie FinOps (`NEARLINE` à 30j → `COLDLINE` à 60j → `Delete` à 180j, plus purge des versions archivées `num_newer_versions = 3`).
 - **Sécurité du Stockage** :
-  - `uniform_bucket_level_access = true` enforcé sur tous les buckets (élimination des ACLs objet fragiles).
+  - `uniform_bucket_level_access = true` et `public_access_prevention = "enforced"` imposés sur tous les buckets.
 
 ## 📥 Entrées (Inputs)
 
@@ -24,13 +28,23 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 | `region` | Région GCP pour le dataset BigQuery et les buckets GCS | `string` | `"europe-west1"` | Non |
 | `dataset_id` | Identifiant du dataset BigQuery | `string` | `"ai_lakehouse"` | Non |
 | `dataset_friendly_name` | Nom d'affichage du dataset | `string` | `"AI Lakehouse & Vector Store"` | Non |
-| `dataset_description` | Description du dataset | `string` | `"..."` | Non |
+| `dataset_description` | Description du dataset | `string` | `"Managed BigQuery dataset for AI grounding, vector search, embeddings, and analytics"` | Non |
 | `default_table_expiration_ms` | Expiration par défaut des tables en millisecondes | `number` | `null` | Non |
-| `delete_contents_on_destroy` | Supprimer les tables du dataset lors d'un `terraform destroy` | `bool` | `false` | Non |
+| `delete_contents_on_destroy` | Supprimer les tables du dataset lors d'un `terraform destroy` (pilote aussi `deletion_protection` sur la table vectorielle) | `bool` | `false` | Non |
 | `rag_bucket_name` | Nom personnalisé pour le bucket RAG (auto-généré si vide) | `string` | `""` | Non |
 | `artifacts_bucket_name` | Nom personnalisé pour le bucket Artefacts (auto-généré si vide) | `string` | `""` | Non |
-| `cors_allowed_origins` | Origines autorisées pour les requêtes CORS | `list(string)` | `["*"]` | Non |
+| `random_suffix` | Suffixe aléatoire optionnel ajouté aux noms par défaut des buckets | `string` | `""` | Non |
+| `cors_allowed_origins` | Origines autorisées pour les requêtes CORS (liste vide par défaut pour la sécurité) | `list(string)` | `[]` | Non |
 | `labels` | Labels de ressources à propager | `map(string)` | `{tier = "ai-foundation"}` | Non |
+| `force_destroy` | Autoriser la suppression des buckets GCS non vides (utile en teardown démo) | `bool` | `false` | Non |
+| `kms_key_name` | Clé Cloud KMS CryptoKey (CMEK) pour BigQuery (dataset + table vectorielle) et buckets GCS | `string` | `""` | Non |
+| `enable_cmek` | Activer explicitement les blocs CMEK (`null` = auto si `kms_key_name` non vide) | `bool` | `null` | Non |
+| `restrict_default_access` | Remplacer autoritairement les ACLs BigQuery par défaut (`google_bigquery_dataset_iam_policy`, supprime `projectReaders`/`projectWriters`) | `bool` | `false` | Non |
+| `dataset_owner_members` | Membres IAM additionnels avec `roles/bigquery.dataOwner` (aux côtés de `projectOwners`) | `list(string)` | `[]` | Non |
+| `dataset_editor_members` | Membres IAM avec `roles/bigquery.dataEditor` quand `restrict_default_access = true` | `list(string)` | `[]` | Non |
+| `dataset_viewer_members` | Membres IAM avec `roles/bigquery.dataViewer` quand `restrict_default_access = true` | `list(string)` | `[]` | Non |
+| `enable_vector_table` | Provisionner la table BigQuery vectorielle partitionnée/clusterisée compatible `VECTOR_SEARCH` | `bool` | `true` | Non |
+| `vector_table_id` | Identifiant de la table vectorielle RAG dans le dataset Lakehouse | `string` | `"rag_embeddings"` | Non |
 
 ## 📤 Sorties (Outputs)
 
@@ -42,6 +56,8 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 | `rag_bucket_url` | URL au format `gs://...` pour les documents RAG |
 | `artifacts_bucket_name` | Nom du bucket Cloud Storage pour les modèles et artefacts |
 | `artifacts_bucket_url` | URL au format `gs://...` pour les modèles et artefacts |
+| `vector_table_id` | Identifiant de la table vectorielle BigQuery (`rag_embeddings`, ou `null` si désactivée) |
+| `vector_table_fqn` | Identifiant complet `<project>.<dataset>.<table>` prêt pour `VECTOR_SEARCH` |
 
 ## 💡 Exemple d'Utilisation
 
@@ -49,9 +65,12 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 module "data_ai" {
   source = "./modules/data-ai-foundation"
 
-  project_id            = "mon-projet-gcp"
-  region                = "europe-west1"
-  dataset_id            = "mon_lakehouse_rag"
-  dataset_friendly_name = "Knowledge Base & Embeddings"
+  project_id          = "mon-projet-gcp"
+  region              = "europe-west1"
+  dataset_id          = "mon_lakehouse_rag"
+  enable_vector_table = true
+  vector_table_id     = "rag_embeddings"
+  enable_cmek         = true
+  kms_key_name        = module.kms[0].crypto_key_id
 }
 ```

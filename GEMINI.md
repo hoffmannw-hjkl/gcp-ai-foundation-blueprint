@@ -15,22 +15,27 @@ Ce socle est agnostique du code applicatif et respecte les meilleures pratiques 
 
 ## Standards d'Architecture & Best Practices
 
-1. **Argolis-Ready** :
+1. **Argolis-Ready & Isolation Réseau** :
    - Aucun composant ne doit requérir d'IP publique directe sur les machines virtuelles ou les nœuds Kubernetes (`constraints/compute.vmExternalIpAccess`).
-   - Accès sortant sécurisé via Cloud NAT et Cloud Router.
-   - Accès administratif privé via IAP (Identity-Aware Proxy) et Bastion OS Login.
+   - Accès sortant sécurisé via Cloud NAT (`nat_log_filter = "ERRORS_ONLY"` par défaut pour FinOps, `ALL` en audit Profil B) et Cloud Router ; Private Service Access (`/16`) aligné automatiquement sur `enable_gke`.
+   - Accès administratif privé via IAP (`35.235.240.0/20`) et Bastion Debian 13 (OS Login, Shielded VM, disque `pd-balanced` chiffré CMEK, règle pare-feu ciblée sur le SA).
+   - Zone Cloud DNS privée `restricted.googleapis.com` (`199.36.153.4/30`) + route VPC personnalisée auto-provisionnée dès que `enable_vpc_sc = true`.
    - Domaines DNS alignés sur la convention Argolis (`*.demo.altostrat.com` ou zones Cloud DNS managées).
 
-2. **Sécurité Edge & WAF** :
-   - Cloud Armor configuré avec règles de base OWASP Top 10 (SQLi, XSS, RFI, LFI, RCE).
-   - Rate limiting adaptatif (anti-DDoS applicatif et protection anti-bruteforce).
-   - External HTTPS Load Balancer avec certificats managés par Google et backend IAP OAuth2.
+2. **Sécurité Edge, WAF, CMEK & Gouvernance IA** :
+   - Cloud Armor configuré avec règles OWASP Top 10 CRS v3.3 (`waf_enforce_sqli_xss = true` par défaut, exclusion POST exacte sur `/api/documents/upload`), rate limiting adaptatif et protection L7.
+   - Stack **External HTTPS Load Balancer + Serverless NEG + IAP scopé au Backend Service** pour Cloud Run (`ingress = INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` quand `enable_waf = true`).
+   - Chiffrement **Cloud KMS CMEK** (rotation 90j, `kms_protection_level = "SOFTWARE"` ou **`"HSM"`** FIPS 140-2 Level 3) câblé sur GCS, BigQuery, Artifact Registry, Secret Manager, GKE, Cloud Run, Backup for GKE et Bastion.
+   - **AI Governance** (`modules/ai-governance`) : Model Armor (`INSPECT_AND_BLOCK`), Secret Manager régional, bucket staging **Vertex AI Agent Engine / ADK**, file **Cloud Tasks** de lissage Provisioned Throughput (PT) et VPC-SC optionnel.
 
-3. **Data & AI Stack Baseline** :
-   - Vertex AI activé avec permissions IAM Least Privilege (Workload Identity pour GKE / Service Account pour Cloud Run).
-   - BigQuery Lakehouse partitionné et clusterisé, avec chiffrement et protection des tables.
-   - Cloud Storage avec versioning, chiffrement et Uniform Bucket-Level Access (UBLA).
+3. **Data, AI Stack Baseline & Stratégie 2 Workspaces** :
+   - Vertex AI avec modèles actifs GA 2026 uniquement (`gemini-4-argon`, `gemini-3.8-flash`, `gemini-embedding-2`) et IAM Least Privilege (Workload Identity GKE aligné sur `ai-workloads/ai-workload-sa`, SA dédié Cloud Run avec `cpu_idle = true`).
+   - BigQuery Lakehouse avec politique IAM autoritaire (anti-`projectReaders`), chiffrement CMEK et table vectorielle partitionnée/clusterisée `rag_embeddings` (`FLOAT64 REPEATED`, compatible `VECTOR_SEARCH`).
+   - Cloud Storage avec versioning, chiffrement CMEK, `uniform_bucket_level_access = true` et `public_access_prevention = "enforced"`.
+   - Déployer **Profil A (Dev/Démo Serverless)** et **Profil B (Production Souveraine GKE)** dans **deux workspaces / états Terraform distincts** (ne jamais basculer `enable_gke` à chaud sur un même état live).
 
-4. **Observabilité SRE** :
-   - Sink Cloud Logging vers BigQuery avec filtres d'exclusion stricts (notamment contre les dérives de schéma `table_invalid_schema` des pods système GKE).
-   - Dashboards Cloud Monitoring et alertes de budget/latence préconfigurés.
+4. **Observabilité & Résilience SRE + Portes de Qualité** :
+   - Sink Cloud Logging vers BigQuery durci anti-`table_invalid_schema` avec exclusion automatique des VPC Flow Logs hors GKE (`exclude_vpc_flow_logs`).
+   - Cockpit Cloud Monitoring avec 4 widgets GenAI Vertex AI, métrique log-based et alerte `model_armor_blocks`, et seuil de latence P95 GenAI (`high_latency_threshold_ms = 15000`).
+   - Backup & DR (`google-beta`) : coffres immuables WORM (quotidien + DR), Backup for GKE (`gke_backup_delete_lock_days`, `gke_backup_retention_locked`) et plan quotidien **Backup & DR VM** associé au Bastion.
+   - Validation systématique avant commit/PR : `./.agents/skills/terraform-blueprint-validation/scripts/verify.sh` (4 étapes, dont **12 tests unitaires Terraform mockés**) et `make go-test` (`go vet` + `go test -race`).
