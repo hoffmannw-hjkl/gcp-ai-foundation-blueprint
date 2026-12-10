@@ -34,3 +34,4 @@ Ce module provisionne un dépôt Docker régional **Google Cloud Artifact Regist
 | `repository_id` | Identifiant court du dépôt Artifact Registry |
 | `repository_name` | Nom de ressource complet du dépôt |
 | `repository_url` | URL Docker complète (`<region>-docker.pkg.dev/<project_id>/<repository_id>`) |
+| `immutable_tags_enabled` | Indique si l'immutabilité des tags d'images Docker est activée sur le dépôt |

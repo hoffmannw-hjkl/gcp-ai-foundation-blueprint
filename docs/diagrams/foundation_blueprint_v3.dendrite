@@ -88,9 +88,9 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
     layout: row, gap: 18, align: center, justify: center
     [enterprise_users: "Enterprise Users" | "HTTPS Clients"] { style: @ActorCard, icon: "Users" }
     [cloud_armor_waf: "Cloud Armor WAF" | "OWASP Top 10 & SQLi/XSS"] { style: @ProductCard, width: 206, icon: "CloudArmor" }
-    [global_lb: "Global HTTPS LB" | "Anycast & Managed SSL"] { style: @ProductCard, width: 196, icon: "CloudLoadBalancing" }
-    [iap_proxy: "Cloud IAP Proxy" | "Zero-Trust OIDC Auth"] { style: @ProductCard, width: 196, icon: "GoogleIdentity" }
-    [iap_bastion: "IAP Admin Bastion" | "Debian 13 (Zero Public IP)"] { style: @ProductCard, width: 210, icon: "ComputeEngine" }
+    [global_lb: "Global HTTPS LB" | "Serverless NEG & SSL"] { style: @ProductCard, width: 196, icon: "CloudLoadBalancing" }
+    [iap_proxy: "Cloud IAP Proxy" | "Scoped Backend OIDC"] { style: @ProductCard, width: 196, icon: "GoogleIdentity" }
+    [iap_bastion: "IAP Admin Bastion" | "Debian 13 · CMEK · Private"] { style: @ProductCard, width: 214, icon: "ComputeEngine" }
   }
 
   Zone @Zone3_Compute {
@@ -100,9 +100,9 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
     style: @ExecutionZone
     layout: row, gap: 28, align: center, justify: center
 
-    [vpc_router_nat: "Private AI VPC\n& Cloud NAT" | "Direct VPC Egress / PSA"] {
+    [vpc_router_nat: "Private AI VPC\n& Cloud NAT" | "Direct VPC · PSA · DNS"] {
       style: @GatewayHubCard, icon: "VirtualPrivateCloud",
-      description: "Custom VPC with Private Google Access, Private Service Access, and Cloud NAT"
+      description: "Custom VPC with Private Google Access, auto-PSA, Cloud NAT (ERRORS_ONLY/ALL), and restricted.googleapis.com private DNS"
     }
 
     Zone @ComputeProfilesCol {
@@ -110,16 +110,16 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
       Zone @ServerlessProfile {
         title: "Profile A: Serverless Demo (cloudrun & artifact-registry)"
-        style: @PeachSubGroup, width: 404, layout: row, gap: 12, align: center, justify: center
-        [cloud_run_v2: "Cloud Run v2" | "Direct VPC Egress"] { style: @ProductCard, width: 178, icon: "CloudRun" }
-        [artifact_reg: "Artifact Registry" | "Docker + Cleanup IAM"] { style: @ProductCard, width: 186, icon: "ArtifactRegistry" }
+        style: @PeachSubGroup, width: 410, layout: row, gap: 12, align: center, justify: center
+        [cloud_run_v2: "Cloud Run v2" | "Direct VPC + cpu_idle"] { style: @ProductCard, width: 184, icon: "CloudRun" }
+        [artifact_reg: "Artifact Registry" | "Immutable · Cleanup"] { style: @ProductCard, width: 186, icon: "ArtifactRegistry" }
       }
 
       Zone @KubernetesProfile {
         title: "Profile B: Sovereign K8s (compute-gke)"
-        style: @PeachSubGroup, dashed: true, width: 404, layout: row, gap: 12, align: center, justify: center
-        [gke_autopilot: "GKE Autopilot" | "Private Nodes + WI"] { style: @ProductCard, width: 178, icon: "GKE" }
-        [workload_id: "Workload Identity" | "Keyless OIDC IAM"] { style: @ProductCard, width: 186, icon: "IAM" }
+        style: @PeachSubGroup, dashed: true, width: 410, layout: row, gap: 12, align: center, justify: center
+        [gke_autopilot: "GKE Autopilot" | "Private Nodes + CMEK"] { style: @ProductCard, width: 184, icon: "GKE" }
+        [workload_id: "Workload Identity" | "ai-workloads / OIDC"] { style: @ProductCard, width: 186, icon: "IAM" }
       }
     }
   }
@@ -133,17 +133,17 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
     Zone @SreAndFinopsCol {
       style: @Ghost, layout: column, gap: 12, align: center
-      [cloud_monitoring: "Cloud Monitoring" | "SLOs & 5xx Alert Ratio"] { style: @ProductCard, width: 204, icon: "CloudMonitoring" }
-      [cloud_logging: "Cloud Logging" | "Audit Sink to BigQuery"] { style: @ProductCard, width: 204, icon: "CloudLogging" }
-      [finops_budget: "Cloud Billing" | "FinOps 50% / 90% / 100%"] { style: @ProductCard, width: 204, icon: "CloudBilling" }
+      [cloud_monitoring: "Cloud Monitoring" | "4 GenAI Widgets · 15s P95"] { style: @ProductCard, width: 208, icon: "CloudMonitoring" }
+      [cloud_logging: "Cloud Logging" | "BQ Sink + MA Metric"] { style: @ProductCard, width: 208, icon: "CloudLogging" }
+      [finops_budget: "Cloud Billing" | "FinOps 50/75/90/100%"] { style: @ProductCard, width: 208, icon: "CloudBilling" }
     }
 
     Zone @SovereignGuardrails {
       title: "Sovereign AI Governance"
       style: @GreenSubGroup, layout: column, gap: 10, align: center
       [model_armor: "Model Armor" | "Prompt Inj. / Jailbreak / SDP"] { style: @ProductCard, width: 234, icon: "ModelArmor" }
-      [secret_manager: "Secret Manager" | "Regional Secrets + CMEK"] { style: @ProductCard, width: 234, icon: "SecretManager" }
-      [vpc_sc_gate: "VPC-SC (Optional)" | "Dry-Run Perimeter + M1L1"] { style: @ProductCard, width: 234, icon: "ShieldCheck" }
+      [secret_manager: "Secrets & PT Queue" | "CMEK · Agent Staging · Tasks"] { style: @ProductCard, width: 234, icon: "SecretManager" }
+      [vpc_sc_gate: "VPC-SC & Priv DNS" | "restricted.googleapis.com"] { style: @ProductCard, width: 234, icon: "ShieldCheck" }
     }
   }
 
@@ -155,10 +155,10 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
     layout: matrix, cols: 3, sizes: ["1fr", "1fr", "1fr"], gap: 18, align: center
 
     Zone @StorageAndLakehouse {
-      title: "Encrypted Data & Corpus Storage"
+      title: "Encrypted Data & Vector Store"
       style: @AmberSubGroup, layout: row, gap: 12, align: center, justify: center
-      [gcs_rag_bucket: "Cloud Storage" | "UBLA + Versioning"] { style: @ProductCard, width: 182, icon: "CloudStorage" }
-      [bigquery_lake: "BigQuery" | "Partitioned Lakehouse"] { style: @ProductCard, width: 186, icon: "BigQuery" }
+      [gcs_rag_bucket: "Cloud Storage" | "UBLA + PAP + CMEK"] { style: @ProductCard, width: 184, icon: "CloudStorage" }
+      [bigquery_lake: "BigQuery" | "BQ · rag_embeddings"] { style: @ProductCard, width: 188, icon: "BigQuery" }
     }
 
     Zone @VertexAiPlatform {
@@ -171,8 +171,8 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
     Zone @ResilienceAndKms {
       title: "Crypto & Disaster Recovery"
       style: @AmberSubGroup, layout: row, gap: 12, align: center, justify: center
-      [cloud_kms: "Cloud KMS CMEK" | "90-Day Key Rotation"] { style: @ProductCard, width: 182, icon: "KMS" }
-      [backup_dr_worm: "Backup & DR" | "WORM + GKE Delete Lock"] { style: @ProductCard, width: 192, icon: "SecurityCommandCenter" }
+      [cloud_kms: "Cloud KMS CMEK" | "90d · SOFTWARE / HSM"] { style: @ProductCard, width: 184, icon: "KMS" }
+      [backup_dr_worm: "Backup & DR" | "WORM · GKE + Bastion VM"] { style: @ProductCard, width: 196, icon: "SecurityCommandCenter" }
     }
   }
 }
