@@ -2,13 +2,17 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: sample-ai-ingress
-  namespace: default
+  namespace: ai-workloads
   annotations:
     kubernetes.io/ingress.class: "gce"
-    # Remplacez par le nom de l'adresse IP globale externe créée par Terraform
+    # Remplacez par le nom de l'adresse IP globale externe créée par Terraform (terraform output external_ip_name)
     kubernetes.io/ingress.global-static-ip-name: "ai-demo-xxxx-global-ip"
-    # Attachement du certificat SSL géré automatiquement par Google Cloud
+    # Option A (par défaut) : Certificat SSL géré via la ressource Kubernetes ManagedCertificate (05-managed-cert.yaml)
     networking.gke.io/managed-certificates: "sample-ai-managed-cert"
+    # Option B (alternative) : Réutiliser le certificat SSL Google-managed provisionné par Terraform
+    # (terraform output ssl_certificate_name). Si vous utilisez cette option, supprimez l'annotation
+    # networking.gke.io/managed-certificates ci-dessus et ne déployez pas 05-managed-cert.yaml :
+    # ingress.gcp.kubernetes.io/pre-shared-cert: "ai-demo-xxxx-ssl-cert"
     # HTTPS strict (désactive le trafic HTTP en clair) ; associer un FrontendConfig si redirection 301 souhaitée
     kubernetes.io/ingress.allow-http: "false"
 spec:

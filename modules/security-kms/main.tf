@@ -23,6 +23,7 @@ resource "google_project_service" "kms" {
 }
 
 resource "google_project_service" "storage" {
+  count                      = var.manage_sibling_service_apis ? 1 : 0
   project                    = var.project_id
   service                    = "storage.googleapis.com"
   disable_dependent_services = false
@@ -30,6 +31,7 @@ resource "google_project_service" "storage" {
 }
 
 resource "google_project_service" "bigquery" {
+  count                      = var.manage_sibling_service_apis ? 1 : 0
   project                    = var.project_id
   service                    = "bigquery.googleapis.com"
   disable_dependent_services = false
@@ -37,7 +39,7 @@ resource "google_project_service" "bigquery" {
 }
 
 resource "google_project_service" "artifactregistry" {
-  count                      = var.enable_artifact_registry_cmek ? 1 : 0
+  count                      = var.manage_sibling_service_apis && var.enable_artifact_registry_cmek ? 1 : 0
   project                    = var.project_id
   service                    = "artifactregistry.googleapis.com"
   disable_dependent_services = false
@@ -45,7 +47,7 @@ resource "google_project_service" "artifactregistry" {
 }
 
 resource "google_project_service" "secretmanager" {
-  count                      = var.enable_secret_manager_cmek ? 1 : 0
+  count                      = var.manage_sibling_service_apis && var.enable_secret_manager_cmek ? 1 : 0
   project                    = var.project_id
   service                    = "secretmanager.googleapis.com"
   disable_dependent_services = false
@@ -53,7 +55,7 @@ resource "google_project_service" "secretmanager" {
 }
 
 resource "google_project_service" "gkebackup" {
-  count                      = var.enable_gke_backup_cmek ? 1 : 0
+  count                      = var.manage_sibling_service_apis && var.enable_gke_backup_cmek ? 1 : 0
   project                    = var.project_id
   service                    = "gkebackup.googleapis.com"
   disable_dependent_services = false
@@ -61,7 +63,7 @@ resource "google_project_service" "gkebackup" {
 }
 
 resource "google_project_service" "container" {
-  count                      = var.enable_gke_cmek ? 1 : 0
+  count                      = var.manage_sibling_service_apis && var.enable_gke_cmek ? 1 : 0
   project                    = var.project_id
   service                    = "container.googleapis.com"
   disable_dependent_services = false
@@ -69,7 +71,7 @@ resource "google_project_service" "container" {
 }
 
 resource "google_project_service" "run" {
-  count                      = var.enable_cloudrun_cmek ? 1 : 0
+  count                      = var.manage_sibling_service_apis && var.enable_cloudrun_cmek ? 1 : 0
   project                    = var.project_id
   service                    = "run.googleapis.com"
   disable_dependent_services = false
@@ -79,6 +81,10 @@ resource "google_project_service" "run" {
 # ------------------------------------------------------------------------------
 # Google-Managed Service Agents (Provisioned Deterministically via Service Identity)
 # ------------------------------------------------------------------------------
+data "google_project" "current" {
+  count      = var.enable_bastion_cmek ? 1 : 0
+  project_id = var.project_id
+}
 data "google_storage_project_service_account" "gcs_account" {
   project    = var.project_id
   depends_on = [google_project_service.storage]
@@ -202,6 +208,13 @@ resource "google_kms_crypto_key_iam_member" "cloudrun_encrypter_decrypter" {
   crypto_key_id = google_kms_crypto_key.cmek_key.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${google_project_service_identity.run_sa[0].email}"
+}
+
+resource "google_kms_crypto_key_iam_member" "compute_encrypter_decrypter" {
+  count         = var.enable_bastion_cmek ? 1 : 0
+  crypto_key_id = google_kms_crypto_key.cmek_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:service-${data.google_project.current[0].number}@compute-system.iam.gserviceaccount.com"
 }
 
 resource "google_kms_crypto_key_iam_member" "additional_encrypter_decrypters" {

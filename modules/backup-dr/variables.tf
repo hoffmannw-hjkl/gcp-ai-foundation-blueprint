@@ -114,3 +114,21 @@ variable "enable_cmek" {
   type        = bool
   default     = null
 }
+
+variable "enable_bastion_backup" {
+  description = "Whether to provision a daily Compute Engine Backup & DR plan and associate it with the Bastion VM."
+  type        = bool
+  default     = false
+}
+
+variable "bastion_instance_id" {
+  description = "Full resource ID or self_link of the Compute Engine Bastion instance protected by the Backup & DR plan association when enable_bastion_backup is true."
+  type        = string
+  default     = ""
+}
+
+variable "bastion_zone" {
+  description = "GCP zone of the target Bastion instance (expected to reside inside var.region for regional Backup & DR plan association)."
+  type        = string
+  default     = "europe-west1-b"
+}

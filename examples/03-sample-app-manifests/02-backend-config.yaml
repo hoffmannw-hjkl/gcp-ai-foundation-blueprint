@@ -2,16 +2,19 @@ apiVersion: cloud.google.com/v1
 kind: BackendConfig
 metadata:
   name: ai-app-backend-config
-  namespace: default
+  namespace: ai-workloads
 spec:
   securityPolicy:
-    # Remplacez par le nom de la politique WAF créée par Terraform
+    # Remplacez par le nom de la politique WAF créée par Terraform (terraform output waf_policy_name)
     name: "ai-demo-xxxx-waf-policy"
-  iap:
-    enabled: true
-    oauthclientCredentials:
-      # Secret Kubernetes contenant client_id et client_secret OAuth2 pour IAP
-      secretName: iap-oauth-client-secret
+  # Optionnel : Zero Trust Identity-Aware Proxy (IAP)
+  # Avant de décommenter ce bloc, créez le Secret OAuth2 dans le namespace ai-workloads :
+  #   kubectl create secret generic iap-oauth-client-secret -n ai-workloads \
+  #     --from-literal=client_id=<OAUTH_CLIENT_ID> --from-literal=client_secret=<OAUTH_CLIENT_SECRET>
+  # iap:
+  #   enabled: true
+  #   oauthclientCredentials:
+  #     secretName: iap-oauth-client-secret
   healthCheck:
     type: HTTP
     requestPath: /healthz

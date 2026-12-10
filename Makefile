@@ -1,4 +1,4 @@
-.PHONY: help verify fmt validate test plan demo-light demo-enterprise sync-gtm
+.PHONY: help verify fmt validate test go-test demo-light demo-enterprise sync-gtm
 
 PROJECT_ID   ?= my-gcp-ai-project-id
 REGION       ?= europe-west1
@@ -23,13 +23,16 @@ validate: ## Initialise (sans backend) et valide la racine, les 12 modules et le
 test: ## Exécute les tests unitaires Terraform mockés (100% hors-ligne)
 	@terraform test -no-color
 
+go-test: ## Exécute go vet et go test -race sur le démonstrateur RAG Go (04-rag-comparison-chatbot)
+	@cd examples/04-rag-comparison-chatbot && go vet ./... && go test -race -v ./...
+
 demo-light: ## Simule un déploiement Profil Lightweight Serverless (Cloud Run + AR + GCS + BQ + Vertex AI)
 	@$(TF_TOKEN_CMD) terraform plan -var="project_id=$(PROJECT_ID)" -var="region=$(REGION)" \
-		-var="enable_gke=false" -var="enable_cloudrun=true" -var="enable_bastion=false" -var="enable_waf=false" -var="waf_enforce_sqli_xss=false" -var="enable_backup_dr=false" -var="enable_artifact_registry=true" -var="enable_kms=false" -var="enable_ai_governance=false" -var="enable_vpc_sc=false"
+		-var="enable_gke=false" -var="enable_cloudrun=true" -var="enable_bastion=false" -var="enable_waf=false" -var="waf_enforce_sqli_xss=false" -var="enable_backup_dr=false" -var="enable_artifact_registry=true" -var="enable_kms=false" -var="enable_ai_governance=false" -var="enable_vpc_sc=false" -var="deletion_protection=false" -var="force_destroy=true"
 
 demo-enterprise: ## Simule un déploiement Profil Full Enterprise Production (GKE + WAF Strict + CMEK + Model Armor + WORM)
 	@$(TF_TOKEN_CMD) terraform plan -var="project_id=$(PROJECT_ID)" -var="region=$(REGION)" \
-		-var="enable_gke=true" -var="enable_cloudrun=false" -var="enable_bastion=true" -var="enable_waf=true" -var="waf_enforce_sqli_xss=true" -var="enable_backup_dr=true" -var="gke_backup_delete_lock_days=7" -var="enable_artifact_registry=true" -var="enable_kms=true" -var="enable_ai_governance=true" -var="deletion_protection=true" -var="kms_key_name=$(KMS_KEY_NAME)"
+		-var="enable_gke=true" -var="enable_cloudrun=false" -var="enable_bastion=true" -var="enable_waf=true" -var="waf_enforce_sqli_xss=true" -var="nat_log_filter=ALL" -var="enable_backup_dr=true" -var="gke_backup_delete_lock_days=7" -var="gke_backup_retention_locked=true" -var="enable_artifact_registry=true" -var="enable_kms=true" -var="kms_protection_level=SOFTWARE" -var="enable_ai_governance=true" -var="deletion_protection=true" -var="force_destroy=false" -var="kms_key_name=$(KMS_KEY_NAME)"
 
 sync-gtm: ## Synchronise la branche courante vers cloud-gtm/gcp-ai-foundation-blueprint via Pull Request
 	@./scripts/sync-gtm.sh --force

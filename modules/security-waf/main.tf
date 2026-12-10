@@ -15,6 +15,17 @@ locals {
   iap_member = var.admin_email == "" ? "" : (
     can(regex("^(user|group|serviceAccount|domain):", var.admin_email)) ? var.admin_email : "user:${var.admin_email}"
   )
+  cloudrun_iap_additional_members = toset([
+    for m in distinct([
+      for raw in var.cloudrun_iap_members :
+      can(regex("^(user|group|serviceAccount|domain):", raw)) ? raw : "user:${raw}"
+      if trimspace(raw) != ""
+    ]) : m
+    if m != local.iap_member
+  ])
+  create_cloudrun_https_proxy = (
+    var.enable_cloudrun_https_proxy != null ? var.enable_cloudrun_https_proxy : (var.enable_cloudrun_lb && var.domain_name != "")
+  ) && var.enable_cloudrun_lb && var.domain_name != "" && var.create_external_ip
 }
 
 # ------------------------------------------------------------------------------
@@ -194,10 +205,94 @@ resource "google_compute_managed_ssl_certificate" "ssl_cert" {
 }
 
 # ------------------------------------------------------------------------------
-# IAM Binding for Zero Trust IAP Web App Access (Optional)
+# Cloud Run External HTTPS Load Balancer (Serverless NEG + Cloud Armor WAF + IAP)
 # ------------------------------------------------------------------------------
+resource "google_compute_region_network_endpoint_group" "cloudrun_neg" {
+  count                 = var.enable_cloudrun_lb ? 1 : 0
+  name                  = "${var.policy_name}-cloudrun-neg"
+  project               = var.project_id
+  region                = var.cloudrun_region
+  network_endpoint_type = "SERVERLESS"
+  description           = "Serverless NEG routing external HTTPS LB traffic to Cloud Run."
+
+  cloud_run {
+    service = var.cloudrun_service_name
+  }
+}
+
+resource "google_compute_backend_service" "cloudrun_backend" {
+  count                 = var.enable_cloudrun_lb ? 1 : 0
+  name                  = "${var.policy_name}-cloudrun-be"
+  project               = var.project_id
+  description           = "External Managed HTTPS Backend Service for Cloud Run protected by Cloud Armor WAF and optional IAP."
+  protocol              = "HTTPS"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = google_compute_security_policy.waf_policy.id
+
+  backend {
+    group = google_compute_region_network_endpoint_group.cloudrun_neg[0].id
+  }
+
+  iap {
+    enabled = var.enable_cloudrun_iap
+  }
+
+  log_config {
+    enable      = true
+    sample_rate = 1.0
+  }
+}
+
+resource "google_compute_url_map" "cloudrun_url_map" {
+  count           = var.enable_cloudrun_lb ? 1 : 0
+  name            = "${var.policy_name}-cloudrun-url-map"
+  project         = var.project_id
+  description     = "URL map routing HTTPS requests to the Cloud Run WAF-protected backend service."
+  default_service = google_compute_backend_service.cloudrun_backend[0].id
+}
+
+resource "google_compute_target_https_proxy" "cloudrun_https_proxy" {
+  count            = local.create_cloudrun_https_proxy ? 1 : 0
+  name             = "${var.policy_name}-cloudrun-https-proxy"
+  project          = var.project_id
+  url_map          = google_compute_url_map.cloudrun_url_map[0].id
+  ssl_certificates = [google_compute_managed_ssl_certificate.ssl_cert[0].id]
+}
+
+resource "google_compute_global_forwarding_rule" "cloudrun_https_rule" {
+  count                 = local.create_cloudrun_https_proxy ? 1 : 0
+  name                  = "${var.policy_name}-cloudrun-https-rule"
+  project               = var.project_id
+  target                = google_compute_target_https_proxy.cloudrun_https_proxy[0].id
+  port_range            = "443"
+  ip_protocol           = "TCP"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  ip_address            = google_compute_global_address.ingress_ip[0].id
+}
+
+# ------------------------------------------------------------------------------
+# IAM Binding for Zero Trust IAP Web App Access (Optional)
+# - Cloud Run LB mode: strictly scoped to the provisioned Backend Service
+# - GKE Ingress mode: web-level fallback (backend service created by K8s Ingress)
+# ------------------------------------------------------------------------------
+resource "google_iap_web_backend_service_iam_member" "cloudrun_iap_accessor" {
+  count               = var.enable_cloudrun_lb && var.admin_email != "" ? 1 : 0
+  project             = var.project_id
+  web_backend_service = google_compute_backend_service.cloudrun_backend[0].name
+  role                = "roles/iap.httpsResourceAccessor"
+  member              = local.iap_member
+}
+
+resource "google_iap_web_backend_service_iam_member" "cloudrun_iap_additional_accessors" {
+  for_each            = var.enable_cloudrun_lb ? local.cloudrun_iap_additional_members : toset([])
+  project             = var.project_id
+  web_backend_service = google_compute_backend_service.cloudrun_backend[0].name
+  role                = "roles/iap.httpsResourceAccessor"
+  member              = each.value
+}
+
 resource "google_iap_web_iam_member" "iap_accessor" {
-  count   = var.admin_email != "" ? 1 : 0
+  count   = !var.enable_cloudrun_lb && var.admin_email != "" ? 1 : 0
   project = var.project_id
   role    = "roles/iap.httpsResourceAccessor"
   member  = local.iap_member

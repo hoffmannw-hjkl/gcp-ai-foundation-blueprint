@@ -40,6 +40,14 @@ resource "google_project_service" "accesscontextmanager" {
   disable_on_destroy         = false
 }
 
+resource "google_project_service" "cloudtasks" {
+  count                      = var.enable_pt_smoothing_queue ? 1 : 0
+  project                    = var.project_id
+  service                    = "cloudtasks.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
 # ------------------------------------------------------------------------------
 # Model Armor Guardrail Template (Prompt Injection, Jailbreak, SDP, RAI, URI)
 # ------------------------------------------------------------------------------
@@ -103,7 +111,8 @@ resource "google_project_iam_member" "model_armor_users" {
 }
 
 locals {
-  use_cmek = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+  use_cmek                      = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+  effective_staging_bucket_name = var.agent_engine_staging_bucket_name != "" ? var.agent_engine_staging_bucket_name : "${var.project_id}-agent-engine-staging"
 }
 
 # ------------------------------------------------------------------------------
@@ -185,4 +194,83 @@ resource "google_access_context_manager_service_perimeter" "ai_perimeter" {
   }
 
   depends_on = [google_project_service.accesscontextmanager]
+}
+
+# ------------------------------------------------------------------------------
+# Vertex AI Agent Engine / ADK Staging Bucket (Regional, UBLA, PAP, Optional CMEK)
+# ------------------------------------------------------------------------------
+resource "google_storage_bucket" "agent_engine_staging" {
+  count                       = var.enable_agent_engine_staging ? 1 : 0
+  name                        = local.effective_staging_bucket_name
+  project                     = var.project_id
+  location                    = var.region
+  storage_class               = "STANDARD"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = var.force_destroy
+
+  versioning {
+    enabled = true
+  }
+
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      days_since_noncurrent_time = 30
+      with_state                 = "ARCHIVED"
+    }
+  }
+
+  dynamic "encryption" {
+    for_each = local.use_cmek ? [1] : []
+    content {
+      default_kms_key_name = var.kms_key_name
+    }
+  }
+
+  labels = var.labels
+}
+
+resource "google_storage_bucket_iam_member" "agent_engine_staging_users" {
+  for_each = var.enable_agent_engine_staging ? var.model_armor_user_members : {}
+  bucket   = google_storage_bucket.agent_engine_staging[0].name
+  role     = "roles/storage.objectUser"
+  member   = each.value
+}
+
+# ------------------------------------------------------------------------------
+# Cloud Tasks Queue for Vertex AI Provisioned Throughput (PT) Burst Smoothing
+# ------------------------------------------------------------------------------
+resource "google_cloud_tasks_queue" "vertex_pt_smoothing" {
+  count    = var.enable_pt_smoothing_queue ? 1 : 0
+  project  = var.project_id
+  location = var.region
+  name     = var.pt_queue_name
+
+  rate_limits {
+    max_dispatches_per_second = var.pt_max_dispatches_per_second
+    max_concurrent_dispatches = var.pt_max_concurrent_dispatches
+  }
+
+  retry_config {
+    max_attempts = 5
+    min_backoff  = "1s"
+    max_backoff  = "30s"
+  }
+
+  stackdriver_logging_config {
+    sampling_ratio = 1.0
+  }
+
+  depends_on = [google_project_service.cloudtasks]
+}
+
+resource "google_project_iam_member" "cloudtasks_enqueuers" {
+  for_each   = var.enable_pt_smoothing_queue ? var.model_armor_user_members : {}
+  project    = var.project_id
+  role       = "roles/cloudtasks.enqueuer"
+  member     = each.value
+  depends_on = [google_project_service.cloudtasks]
 }

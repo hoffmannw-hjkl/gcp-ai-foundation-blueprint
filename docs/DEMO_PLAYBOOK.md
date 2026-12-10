@@ -44,29 +44,29 @@ Le `Makefile` auto-documenté expose les commandes standardisées d'inspection, 
 
 ---
 
-## 🔹 Étape 2 : Modularité « Plug-and-Play » — Du PoC Serverless à la Production Critique
+## 🔹 Étape 2 : Modularité « 1 Codebase IaC, 2 Workspaces Séparés » — Du Dev Serverless à la Prod Souveraine
 
 ### 1. 🖱️ Action à réaliser
-Montrer comment les **Feature Toggles** (`variables.tf`) permettent d'adapter l'infrastructure au budget et à la maturité du client sans réécrire une seule ligne de Terraform :
+Montrer comment les **Profils Terraform** (`variables.tf` + `terraform.tfvars.example`) permettent de déployer **deux workspaces/états Terraform distincts** (Dev/Démo Serverless vs Production Souveraine GKE) à partir d'un seul socle IaC standardisé, sans jamais basculer `enable_gke` à chaud sur un même état live :
 
-- **Option A — Simuler le Profil *Lightweight / Serverless Demo* (~30 $/mois)** :
+- **Option A — Simuler le Workspace *Profil A : Lightweight / Serverless Demo* (~30 $/mois)** :
   ```bash
   make demo-light
   ```
-- **Option B — Simuler le Profil *Full Enterprise Production* (Zero-Trust + GKE Autopilot + CMEK + WORM)** :
+- **Option B — Simuler le Workspace *Profil B : Full Enterprise Production* (Zero-Trust + GKE Autopilot + CMEK/HSM + WORM)** :
   ```bash
   make demo-enterprise
   ```
 
 ### 2. 🤖 Quels Services GCP entrent en action
-| Profil | Briques GCP Activées | Briques Désactivées (`count = 0`) |
+| Profil (Workspace Dédié) | Briques GCP Activées | Briques Désactivées (`count = 0`) |
 | :--- | :--- | :--- |
-| **Lightweight (`demo-light`)** | VPC + PSA, Cloud Run v2 (Direct VPC Egress), Artifact Registry, GCS UBLA, BigQuery, Vertex AI (`Gemini 4 / 3.8 Flash`, `gemini-embedding-2`), Observability & FinOps Budgets | GKE Autopilot (`enable_gke=false`), Cloud Armor WAF (`enable_waf=false`), Bastion IAP (`enable_bastion=false`), Backup DR (`enable_backup_dr=false`), Cloud KMS (`enable_kms=false`), AI Governance (`enable_ai_governance=false`) |
-| **Enterprise (`demo-enterprise`)** | **Les 12 modules**, incluant GKE Autopilot privé, Cloud Armor WAF OWASP Top 10 (SQLi/XSS enforcés), Bastion Debian 13, Artifact Registry, Cloud KMS CMEK 90j, Model Armor, Secret Manager, VPC-SC (optionnel) et Backup DR WORM + GKE Delete Lock 7j | Cloud Run (`enable_cloudrun=false`) |
+| **Lightweight (`demo-light`)** | VPC + Cloud NAT (`ERRORS_ONLY`), Cloud Run v2 (Direct VPC Egress, `cpu_idle = true`), Artifact Registry, GCS UBLA/PAP, BigQuery Lakehouse + table vectorielle `rag_embeddings`, Vertex AI (`gemini-4-argon`, `gemini-3.8-flash`, `gemini-embedding-2`), Observabilité GenAI (flow logs exclus du sink BQ) & FinOps Budgets | GKE Autopilot (`enable_gke=false`), Private Service Access (auto-off hors GKE), Cloud Armor WAF (`enable_waf=false`), Bastion IAP (`enable_bastion=false`), Backup DR (`enable_backup_dr=false`), Cloud KMS (`enable_kms=false`), AI Governance (`enable_ai_governance=false`) |
+| **Enterprise (`demo-enterprise`)** | **Les 12 modules** : VPC + PSA + Cloud NAT (`ALL`), GKE Autopilot privé (`ai-workloads/ai-workload-sa`, CMEK), Cloud Armor WAF OWASP Top 10 (SQLi/XSS enforcés), Bastion Debian 13 (CMEK + plan Backup & DR VM), Artifact Registry (tags immuables), Cloud KMS CMEK 90j (`SOFTWARE` ou `HSM`), Model Armor + métrique/alerte `model_armor_blocks`, Secret Manager, Agent Engine Staging, PT Smoothing Queue, VPC-SC + DNS privé `restricted.googleapis.com` (`199.36.153.4/30`, auto-activé avec VPC-SC) et Backup DR WORM + GKE Delete Lock 7j (`gke_backup_retention_locked=true`) | Cloud Run (`enable_cloudrun=false`) |
 
 ### 3. 👀 Ce qu'il faut observer & 💡 Message clé client
-- **À l'écran** : Le `terraform plan` ajuste dynamiquement le graphe de ressources sans erreur de dépendance.
-- **💡 Message clé client** : *« Vous démarrez un PoC IA en 5 minutes avec Cloud Run et Vertex AI pour quelques dizaines d'euros par mois, et le jour où vous passez en production bancaire ou secteur public, vous activez GKE Autopilot, Cloud KMS CMEK et Cloud Armor WAF par un simple booléen. »*
+- **À l'écran** : Le `terraform plan` ajuste dynamiquement le graphe de ressources sans erreur de dépendance ni coût inutile au repos.
+- **💡 Message clé client** : *« Vous standardisez votre usine IaC sur un unique référentiel Terraform instancié dans deux workspaces séparés : un workspace Dev/Démo Serverless (Cloud Run `cpu_idle=true`, scale-to-zero) pour prototyper en 2 minutes, et un workspace Production Souveraine isolé (GKE Autopilot privé, CMEK/HSM, Model Armor, VPC-SC + DNS `restricted.googleapis.com`, coffres WORM) pour vos données régulées. »*
 
 ---
 
@@ -103,10 +103,11 @@ make verify
 *(ou directement `./.agents/skills/terraform-blueprint-validation/scripts/verify.sh`)*
 
 ### 2. 🤖 Quel Skill entre en action sous le capot
-Le skill **[`terraform-blueprint-validation`](../.agents/skills/terraform-blueprint-validation/SKILL.md)** exécute 3 contrôles déterministes :
+Le skill **[`terraform-blueprint-validation`](../.agents/skills/terraform-blueprint-validation/SKILL.md)** exécute 4 étapes déterministes :
 1. `terraform fmt -check -recursive` (conformité du style HCL).
-2. `terraform validate` sur la racine et les 12 sous-modules.
-3. Un scan de sécurité statique vérifiant l'absence de `allow_unauthenticated = true`, `public_access_prevention = "enforced"`, la présence des verrous WORM et l'absence de liens locaux poste de travail.
+2. `terraform validate` sur la racine, les 12 sous-modules et les exemples.
+3. Un scan de sécurité statique vérifiant l'absence de `allow_unauthenticated = true`, `public_access_prevention = "enforced"`, la présence des verrous WORM, la syntaxe BigQuery `projectOwners` et l'absence de liens locaux poste de travail.
+4. La suite complète de tests unitaires Terraform mockés (`terraform test`), complétée côté applicatif par `make go-test` (`go vet` + `go test -race`).
 
 ### 3. 👀 Ce qu'il faut observer & 💡 Message clé client
 - **À l'écran** : Les 3 étapes passent au vert (`✅ All checks passed`).
@@ -124,8 +125,8 @@ terraform output
 
 ### 2. 🤖 Ce qui se passe sous le capot
 Le fichier [`outputs.tf`](../outputs.tf) expose :
-- `cloudrun_service_uri`, `artifact_registry_repository_url` & `rag_bucket_name` ➔ utilisés par **`app-rag-comparison`** (`https://rag.<votre-domaine>.demo.altostrat.com`)
-- `gke_cluster_name`, `gke_get_credentials_command`, `lakehouse_dataset_id`, `kms_crypto_key_id`, `model_armor_template_name` & `workload_identity_pool` ➔ utilisés par **`civiclens`** (`https://civiclens.<votre-domaine>.demo.altostrat.com`)
+- `cloudrun_service_uri`, `cloudrun_https_url`, `cloudrun_lb_backend_service_id`, `artifact_registry_repository_url`, `rag_bucket_name` & `bigquery_vector_table_fqn` ➔ utilisés par **`app-rag-comparison`** (`https://rag.<votre-domaine>.demo.altostrat.com`)
+- `gke_cluster_name`, `gke_get_credentials_command`, `gke_kubernetes_namespace` (`ai-workloads`), `lakehouse_dataset_id`, `kms_crypto_key_id`, `model_armor_template_name`, `agent_engine_staging_bucket_url`, `pt_smoothing_queue_id`, `restricted_dns_zone_name` & `agentic_platform_config` ➔ utilisés par **`civiclens`** (`https://civiclens.<votre-domaine>.demo.altostrat.com`)
 
 ### 3. 👀 Ce qu'il faut observer & 💡 Message clé client
 - **💡 Transition vers la suite de la démo** : *« Maintenant que notre fondation réseau, sécurité et Data/IA est posée, voyons comment nos deux applications métiers — le comparateur RAG Agentique sur Cloud Run et l'observatoire des finances publiques CivicLens sur GKE Autopilot — l'exploitent en temps réel. »*

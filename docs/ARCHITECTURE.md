@@ -11,13 +11,14 @@ Dans les environnements de démonstration et d'avant-vente Google Cloud (Argolis
 | Contrainte Organisationnelle | Règle Enforcée dans le Blueprint | Module Responsable |
 | :--- | :--- | :--- |
 | `constraints/compute.vmExternalIpAccess` | **Aucune adresse IP externe** sur les VMs Bastion, les nœuds GKE ou les connecteurs VPC. L'ensemble des calculs s'effectue dans des sous-réseaux privés. | `networking`, `bastion`, `compute-gke` |
-| Sortie Internet Sécurisée | Déploiement systématique de **Cloud Router + Cloud NAT** pour permettre l'egress (pip, Docker Hub, HuggingFace, GitHub) sans IP publique. | `networking` |
-| Administration & Sécurité Périmétrique | Accès administratif exclusivement via **Cloud IAP (Identity-Aware Proxy)** sur la plage `35.235.240.0/20` et activation obligatoire d'**OS Login**. | `networking`, `bastion` |
-| Private Google Access | Activé sur tous les sous-réseaux pour que les appels vers Vertex AI, BigQuery et Cloud Storage transitent par les VIPs privées Google. | `networking` |
-| Interconnexion de Services Managés | Réservation d'un bloc CIDR interne pour **Private Service Access (PSA)** via `servicenetworking.googleapis.com`. | `networking` |
-| Chiffrement Souverain (CMEK) | Provisionnement optionnel d'un trousseau **Cloud KMS** régional avec rotation automatique tous les 90 jours (`7776000s`) et IAM scopé pour GCS & BigQuery. | `security-kms`, `data-ai-foundation` |
-| Supply Chain Conteneurs | Dépôt **Artifact Registry** Docker régional avec politiques de nettoyage automatiques et `roles/artifactregistry.reader` scopé au dépôt. | `artifact-registry` |
-| Gouvernance IA & Anti-Exfiltration | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI), **Secret Manager** régional et périmètre **VPC Service Controls** optionnel (dry-run). | `ai-governance` |
+| Sortie Internet Sécurisée | Déploiement systématique de **Cloud Router + Cloud NAT** (`nat_log_filter = "ERRORS_ONLY"` par défaut pour FinOps, `"ALL"` en Profil B) pour permettre l'egress sans IP publique. | `networking` |
+| Administration & Sécurité Périmétrique | Accès administratif exclusivement via **Cloud IAP (Identity-Aware Proxy)** sur la plage `35.235.240.0/20` (règle firewall ciblée sur le SA du Bastion), **OS Login** obligatoire, et stack **External HTTPS LB + Serverless NEG + WAF + IAP scopé au Backend Service** pour Cloud Run. | `networking`, `bastion`, `security-waf` |
+| Private Google Access & DNS Privé VPC-SC | Activé sur tous les sous-réseaux, complété par une zone **Cloud DNS privée `googleapis.com` → `restricted.googleapis.com` (`199.36.153.4/30`)** + route VPC dédiée auto-activée dès que `enable_vpc_sc = true` (`enable_restricted_googleapis_dns`). | `networking` |
+| Interconnexion de Services Managés | Réservation d'un bloc CIDR interne `/16` pour **Private Service Access (PSA)** via `servicenetworking.googleapis.com` (auto-activé avec GKE, désactivé par défaut en profil serverless). | `networking` |
+| Chiffrement Souverain (CMEK & HSM) | Trousseau **Cloud KMS** régional rotation 90 jours (`7776000s`), niveau `SOFTWARE` ou **`HSM`** (`kms_protection_level`, FIPS 140-2 Level 3), appliqué à GCS, BigQuery, Artifact Registry, Secret Manager, GKE, Cloud Run, Backup for GKE et au disque de démarrage du **Bastion**. | `security-kms`, `data-ai-foundation`, `bastion`, `compute-gke`, `compute-cloudrun` |
+| Supply Chain Conteneurs | Dépôt **Artifact Registry** Docker régional avec politiques de nettoyage automatiques, tags immuables en production (`deletion_protection = true`) et `roles/artifactregistry.reader` scopé au dépôt. | `artifact-registry` |
+| Gouvernance IA, Agent Engine & Anti-Exfiltration | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI), **Secret Manager** régional, bucket GCS staging **Vertex AI Agent Engine / ADK** (CMEK), file **Cloud Tasks** de lissage Provisioned Throughput (PT), frontière `vertex_ai_data_residency` et périmètre **VPC Service Controls** optionnel. | `ai-governance` |
+| Lakehouse Vectoriel & IAM Autoritaire | Table BigQuery partitionnée/clusterisée `rag_embeddings` (`embedding FLOAT64 REPEATED`, compatible `VECTOR_SEARCH`) et politique IAM autoritaire (`google_bigquery_dataset_iam_policy`) supprimant `projectReaders`/`projectWriters`. | `data-ai-foundation`, `observability` |
 
 ---
 
@@ -41,7 +42,13 @@ AND NOT (jsonPayload.plugins.ipam.ranges:*)
 AND NOT (resource.type="k8s_container" AND (resource.labels.namespace_name="kube-system" OR resource.labels.namespace_name="gke-gmp-system"))
 AND NOT (jsonPayload.address:*)
 ```
-De plus, l'option `use_partitioned_tables = true` est activée pour partitionner les tables BigQuery par date d'ingestion.
+De plus, l'option `use_partitioned_tables = true` est activée pour partitionner les tables BigQuery par date d'ingestion, et les **VPC Flow Logs** sont automatiquement exclus du sink BigQuery (`exclude_vpc_flow_logs = !var.enable_gke`) en profil Cloud Run pour éviter tout pic d'ingestion inutile.
+
+### Observabilité GenAI & Model Armor
+Lorsque `enable_genai_observability = true` (par défaut), le module `observability` enrichit automatiquement le cockpit Cloud Monitoring avec :
+- **4 widgets GenAI Vertex AI** dédiés (appels/latences/erreurs modèles et garde-fous).
+- Une **métrique log-based `model_armor_blocks`** (`model_armor_blocks_metric_name`) comptant les prompts et réponses bloqués par Model Armor, couplée à une politique d'alerte SecOps en cas de pic.
+- Un **seuil de latence P95 adapté aux LLMs** (`high_latency_threshold_ms = 15000` ms) pour éviter les faux positifs lors du streaming GenAI.
 
 ---
 
@@ -56,24 +63,31 @@ Ce blueprint applique **Workload Identity** :
    - `roles/bigquery.dataEditor` & `roles/bigquery.jobUser` (requêtes et embeddings Lakehouse)
    - `roles/storage.objectUser` (lecture et écriture sur le bucket RAG pour la persistance du snapshot `corpus.json`)
    - `roles/logging.logWriter` & `roles/monitoring.metricWriter`
-3. Le compte de service Kubernetes (KSA) est relié au GSA via :
+3. Le compte de service Kubernetes (KSA **`ai-workload-sa`** dans le namespace dédié **`ai-workloads`**, configurables via `gke_kubernetes_namespace` / `gke_kubernetes_service_account`) est relié au GSA via :
    ```hcl
    member = "serviceAccount:${var.project_id}.svc.id.goog[${var.kubernetes_namespace}/${var.kubernetes_service_account}]"
    ```
 
 ---
 
-## 4. Recommandations FinOps & Contrôle Budgétaire
- 
-Pour maintenir les coûts d'infrastructure sous contrôle strict lors des démonstrations :
+## 4. Stratégie Multi-Workspaces, FinOps & Contrôle Budgétaire
+
+### Deux Workspaces / États Terraform Séparés sur 1 Codebase IaC
+Ce blueprint est conçu pour être instancié dans **deux workspaces ou fichiers d'état Terraform distincts** partageant le même code HCL :
+- **Workspace Dev / Démo (Profil A Serverless)** : `enable_cloudrun = true`, `enable_gke = false`, `force_destroy = true`.
+- **Workspace Production Souveraine (Profil B GKE)** : `enable_gke = true`, `enable_kms = true`, `enable_ai_governance = true`, `enable_backup_dr = true`, `deletion_protection = true`, `force_destroy = false`.
+
+Ne basculez jamais `enable_gke` à chaud sur un même état Terraform live afin d'éviter la destruction/recréation du plan de calcul et des liaisons réseau/IAM.
+
+### Optimisations FinOps Intégrées par Défaut
+Pour maintenir les coûts d'infrastructure sous contrôle strict :
 1. **Module d'Alerte Budgétaire Cloud Billing (`modules/finops-budget`)** :
-   - Surveille le compte de facturation et le projet en continu via `billingbudgets.googleapis.com`.
+   - Surveille le compte de facturation et le projet en continu via `billingbudgets.googleapis.com` (normalisé sur `projects/${data.google_project.project.number}` pour zéro drift).
    - Alertes graduelles par seuils : 50%, 75%, 90% et 100% de la consommation réelle, plus 100% de la consommation prévisionnelle (*forecasted spend*).
-   - Canal de notification Cloud Monitoring immédiat par email pour éviter toute dérive de coûts imprévue.
-2. **Choisir Cloud Run pour les POCs rapides** : L'option `enable_cloudrun = true` et `enable_gke = false` permet un dimensionnement à zéro (`min_instances = 0`), ne générant aucun coût hors sollicitation.
-3. **Cluster GKE Autopilot** : Lorsque GKE est requis (architectures microservices, agents multiples, orchestrateurs complexes), le mode Autopilot facture uniquement les ressources CPU/RAM réellement réservées par les Pods.
-4. **Durée de vie des tables BigQuery** : Le paramètre `default_table_expiration_ms` peut être configuré à 7 jours ou 14 jours pour purger automatiquement les tables de test.
-5. **Cycle de vie Cloud Storage** : Les artefacts IA et caches de modèles migrent automatiquement vers la classe **Nearline** après 30 jours.
+2. **Cloud Run Serverless (`cpu_idle = true`)** : En Profil A, `min_instances = 0` et `cpu_idle = true` assurent une facturation strictement à la requête (coût quasi nul au repos).
+3. **Log Hygiene & Réseau Adaptatif** : `nat_log_filter = "ERRORS_ONLY"` par défaut (vs `"ALL"` en Profil B), `enable_private_service_access` auto-aligné sur `var.enable_gke` (évite un peering `/16` inutile en démo serverless), et `exclude_vpc_flow_logs` auto-activé lorsque `enable_gke = false`.
+4. **Cloud KMS `SOFTWARE` vs `HSM`** : Le mode `SOFTWARE` par défaut évite le surcoût fixe des versions de clés matérielles HSM ; basculez sur `kms_protection_level = "HSM"` (FIPS 140-2 Level 3) uniquement pour les environnements régulés qui l'exigent.
+5. **Cluster GKE Autopilot & Cycle de Vie Stockage** : En Profil B, Autopilot facture uniquement les ressources CPU/RAM réservées par les Pods, et les artefacts IA migrent automatiquement vers **Nearline** après 30 jours.
 
 ---
 
@@ -140,7 +154,7 @@ flowchart TD
         
         GKE & Secrets & PVC -->|Backup for GKE\n(Plan quotidien 02h00 UTC)| GKEPlan["GKE Backup Plan\n(Rétention 30j + Delete Lock 7j)"]
         
-        Bastion["Bastion Debian 13 & Disques Compute"] -->|Snapshot Quotidien| VaultDaily["Vault Opérationnel Local\n- WORM Lock 7 jours"]
+        Bastion["Bastion Debian 13 (CMEK)"] -->|Backup & DR VM Plan\n& Association Auto| VaultDaily["Vault Opérationnel Local\n- WORM Lock 7 jours"]
     end
 
     subgraph Secondary_DR_Region ["Région de Repli DR (europe-west4)"]
@@ -148,11 +162,10 @@ flowchart TD
     end
 ```
 
-### Protection de l'État Applicatif (Backup for GKE)
-Contrairement à un simple snapshot de disque, **Backup for GKE** capture :
-- La configuration complète du cluster et des namespaces (ressources Kubernetes déclaratives).
-- Les données d'état stockées sur les Persistent Volume Claims (PVC).
-- Les Secrets et certificats TLS.
+### Protection de l'État Applicatif (Backup for GKE & Backup VM Bastion)
+Contrairement à un simple snapshot de disque :
+- **Backup for GKE** capture la configuration complète du cluster et des namespaces (dont `ai-workloads`), les Persistent Volume Claims (PVC), les Secrets et certificats TLS, avec verrouillage de suppression (`gke_backup_delete_lock_days` et `gke_backup_retention_locked`).
+- **Backup & DR VM Plan & Association** (`vm_backup_plan_id`, `bastion_backup_association_id`) rattache automatiquement la VM Bastion chiffrée CMEK au coffre WORM opérationnel dès que `enable_backup_dr = true` et `enable_bastion = true`.
 
 En cas de corruption ou de sinistre de zone/région, l'ensemble de l'application est restaurable en une seule commande (`gcloud beta container backup-restore restores create`) avec un **RTO < 10 minutes**.
 

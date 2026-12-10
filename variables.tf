@@ -54,6 +54,18 @@ variable "enable_gke" {
   default     = true
 }
 
+variable "gke_kubernetes_namespace" {
+  description = "Kubernetes namespace bound to the GKE Workload Identity Google Service Account (aligned with examples/03-sample-app-manifests)."
+  type        = string
+  default     = "ai-workloads"
+}
+
+variable "gke_kubernetes_service_account" {
+  description = "Kubernetes ServiceAccount name bound to the GKE Workload Identity Google Service Account."
+  type        = string
+  default     = "ai-workload-sa"
+}
+
 variable "enable_cloudrun" {
   description = "Provision baseline Cloud Run service with Direct VPC Egress."
   type        = bool
@@ -303,6 +315,98 @@ variable "restrict_bigquery_default_access" {
 
 variable "bigquery_owner_members" {
   description = "Optional additional IAM members (e.g. group:data-admins@example.com) granted roles/bigquery.dataOwner alongside projectOwners when restrict_bigquery_default_access is true."
+  type        = list(string)
+  default     = []
+}
+
+variable "enable_private_service_access" {
+  description = "Allocate a /16 internal IP range and configure Private Service Access peering (when null, automatically enabled when enable_gke = true and disabled for lightweight serverless profiles)."
+  type        = bool
+  default     = null
+}
+
+variable "nat_log_filter" {
+  description = "Cloud NAT logging filter level (ERRORS_ONLY by default for FinOps log volume control; set ALL for full Profile B enterprise audit, or TRANSLATIONS_ONLY)."
+  type        = string
+  default     = "ERRORS_ONLY"
+
+  validation {
+    condition     = contains(["ALL", "ERRORS_ONLY", "TRANSLATIONS_ONLY"], var.nat_log_filter)
+    error_message = "nat_log_filter must be ALL, ERRORS_ONLY, or TRANSLATIONS_ONLY."
+  }
+}
+
+variable "high_latency_threshold_ms" {
+  description = "P95 backend latency alert threshold in milliseconds for Cloud Monitoring (default 15000ms for GenAI/LLM streaming workloads)."
+  type        = number
+  default     = 15000
+
+  validation {
+    condition     = var.high_latency_threshold_ms > 0
+    error_message = "high_latency_threshold_ms must be strictly greater than 0."
+  }
+}
+
+variable "exclude_vpc_flow_logs" {
+  description = "Exclude VPC flow logs from the BigQuery Cloud Logging sink filter (when null, automatically excluded when enable_gke = false to prevent FinOps spend spikes in serverless demos)."
+  type        = bool
+  default     = null
+}
+
+variable "vertex_ai_data_residency" {
+  description = "Target Vertex AI data residency boundary for GenAI and Agentic workloads (eu, europe-west1, europe-west4, us, or global)."
+  type        = string
+  default     = "eu"
+
+  validation {
+    condition     = contains(["eu", "europe-west1", "europe-west4", "us", "global"], var.vertex_ai_data_residency)
+    error_message = "vertex_ai_data_residency must be one of: eu, europe-west1, europe-west4, us, global."
+  }
+}
+
+variable "enable_restricted_googleapis_dns" {
+  description = "Create a Private Cloud DNS zone for googleapis.com pointing to restricted.googleapis.com (199.36.153.4/30) and a custom VPC route for VPC Service Controls (when null, automatically enabled when enable_vpc_sc = true)."
+  type        = bool
+  default     = null
+}
+
+variable "kms_protection_level" {
+  description = "Cloud KMS protection level for generated CMEK key versions (SOFTWARE by default, or HSM for FIPS 140-2 Level 3 hardware-backed keys in regulated environments)."
+  type        = string
+  default     = "SOFTWARE"
+
+  validation {
+    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+    error_message = "kms_protection_level must be either SOFTWARE or HSM."
+  }
+}
+
+variable "enable_genai_observability" {
+  description = "Enable GenAI observability controls in Cloud Monitoring (Vertex AI dashboard widgets, Model Armor log-based metric, and Model Armor spike alert policy)."
+  type        = bool
+  default     = true
+}
+
+variable "enable_vector_table" {
+  description = "Provision the partitioned and clustered BigQuery RAG embeddings vector store table (rag_embeddings) inside the AI Lakehouse dataset."
+  type        = bool
+  default     = true
+}
+
+variable "enable_agent_engine_staging" {
+  description = "Provision a regional, CMEK-capable GCS staging bucket for Vertex AI Agent Engine / ADK deployments when enable_ai_governance = true."
+  type        = bool
+  default     = true
+}
+
+variable "enable_pt_smoothing_queue" {
+  description = "Provision a Cloud Tasks rate-smoothing queue for Vertex AI Provisioned Throughput burst protection when enable_ai_governance = true."
+  type        = bool
+  default     = true
+}
+
+variable "cloudrun_iap_members" {
+  description = "Optional additional IAM principals granted roles/iap.httpsResourceAccessor strictly on the Cloud Run External HTTPS LB backend service (user:, group:, serviceAccount:, or domain:)."
   type        = list(string)
   default     = []
 }

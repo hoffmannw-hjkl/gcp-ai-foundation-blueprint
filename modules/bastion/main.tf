@@ -8,6 +8,10 @@ terraform {
   }
 }
 
+locals {
+  use_cmek = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+}
+
 # ------------------------------------------------------------------------------
 # Debian 13 Base Image
 # ------------------------------------------------------------------------------
@@ -58,10 +62,12 @@ resource "google_compute_instance" "bastion" {
   tags = concat(["bastion", "allow-iap"], var.extra_tags)
 
   boot_disk {
+    kms_key_self_link = local.use_cmek ? var.kms_key_name : null
+
     initialize_params {
       image = data.google_compute_image.debian_13.self_link
       size  = 30
-      type  = "pd-standard"
+      type  = var.boot_disk_type
     }
   }
 

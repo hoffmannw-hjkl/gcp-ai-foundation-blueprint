@@ -109,3 +109,48 @@ resource "google_gke_backup_backup_plan" "app_backup_plan" {
 
   depends_on = [google_project_service.gkebackup]
 }
+
+# ------------------------------------------------------------------------------
+# 4. Compute Engine VM Backup Plan & Bastion Association (Backup & DR Service)
+# Protège la VM Bastion dans le coffre quotidien WORM (vault_daily)
+# ------------------------------------------------------------------------------
+resource "google_backup_dr_backup_plan" "vm_daily" {
+  count          = var.enable_bastion_backup ? 1 : 0
+  provider       = google-beta
+  project        = var.project_id
+  location       = var.region
+  backup_plan_id = "${var.vault_prefix}-vm-daily-plan"
+  description    = "Daily Compute Engine VM backup plan stored in the immutable operational vault."
+  resource_type  = "compute.googleapis.com/Instance"
+  backup_vault   = google_backup_dr_backup_vault.vault_daily.id
+
+  backup_rules {
+    rule_id               = "daily-rule"
+    backup_retention_days = var.daily_retention_days
+
+    standard_schedule {
+      recurrence_type = "DAILY"
+      time_zone       = "UTC"
+
+      backup_window {
+        start_hour_of_day = 2
+        end_hour_of_day   = 6
+      }
+    }
+  }
+
+  depends_on = [google_project_service.backupdr]
+}
+
+resource "google_backup_dr_backup_plan_association" "bastion_daily" {
+  count                      = var.enable_bastion_backup ? 1 : 0
+  provider                   = google-beta
+  project                    = var.project_id
+  location                   = var.region
+  backup_plan_association_id = "${var.vault_prefix}-bastion-daily-bpa"
+  resource_type              = "compute.googleapis.com/Instance"
+  resource                   = var.bastion_instance_id
+  backup_plan                = google_backup_dr_backup_plan.vm_daily[0].name
+
+  depends_on = [google_project_service.backupdr]
+}

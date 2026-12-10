@@ -15,9 +15,11 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  name_prefix            = var.enable_random_suffix ? "${var.resource_prefix}-${random_string.suffix[0].result}" : var.resource_prefix
-  enable_cmek            = var.kms_key_name != "" || var.enable_kms
-  effective_kms_key_name = var.kms_key_name != "" ? var.kms_key_name : (var.enable_kms ? module.security_kms[0].crypto_key_id : "")
+  name_prefix                      = var.enable_random_suffix ? "${var.resource_prefix}-${random_string.suffix[0].result}" : var.resource_prefix
+  enable_cmek                      = var.kms_key_name != "" || var.enable_kms
+  effective_kms_key_name           = var.kms_key_name != "" ? var.kms_key_name : (var.enable_kms ? module.security_kms[0].crypto_key_id : "")
+  enable_private_service_access    = var.enable_private_service_access != null ? var.enable_private_service_access : var.enable_gke
+  enable_restricted_googleapis_dns = coalesce(var.enable_restricted_googleapis_dns, var.enable_vpc_sc)
   compute_sa_members = merge(
     var.enable_gke ? { gke = "serviceAccount:${module.gke[0].workload_service_account_email}" } : {},
     var.enable_cloudrun ? { cloudrun = "serviceAccount:${module.cloudrun[0].service_account_email}" } : {}
@@ -28,19 +30,21 @@ locals {
 module "networking" {
   source = "./modules/networking"
 
-  project_id                    = var.project_id
-  region                        = var.region
-  network_name                  = "${local.name_prefix}-vpc"
-  subnet_name                   = "${local.name_prefix}-subnet"
-  subnet_cidr                   = "10.10.0.0/20"
-  pods_cidr_name                = "gke-pods"
-  pods_cidr                     = "10.20.0.0/16"
-  services_cidr_name            = "gke-services"
-  services_cidr                 = "10.30.0.0/20"
-  enable_flow_logs              = true
-  enable_firewall_logs          = true
-  create_iap_firewall_rule      = false
-  enable_private_service_access = true
+  project_id                       = var.project_id
+  region                           = var.region
+  network_name                     = "${local.name_prefix}-vpc"
+  subnet_name                      = "${local.name_prefix}-subnet"
+  subnet_cidr                      = "10.10.0.0/20"
+  pods_cidr_name                   = "gke-pods"
+  pods_cidr                        = "10.20.0.0/16"
+  services_cidr_name               = "gke-services"
+  services_cidr                    = "10.30.0.0/20"
+  enable_flow_logs                 = true
+  enable_firewall_logs             = true
+  nat_log_filter                   = var.nat_log_filter
+  create_iap_firewall_rule         = false
+  enable_private_service_access    = local.enable_private_service_access
+  enable_restricted_googleapis_dns = local.enable_restricted_googleapis_dns
 }
 
 # 2. Security & Cloud Armor WAF
@@ -61,6 +65,10 @@ module "security_waf" {
   domain_name                = var.domain_name
   ssl_cert_name              = "${local.name_prefix}-ssl-cert"
   admin_email                = var.admin_email
+  cloudrun_iap_members       = var.cloudrun_iap_members
+  enable_cloudrun_lb         = var.enable_cloudrun && var.enable_waf
+  cloudrun_service_name      = var.enable_cloudrun ? module.cloudrun[0].service_name : ""
+  cloudrun_region            = var.region
 }
 
 # 3. Data & AI Foundation (Vertex AI APIs, BigQuery Lakehouse, GCS RAG Buckets)
@@ -75,6 +83,7 @@ module "data_ai" {
   rag_bucket_name            = "${var.project_id}-${local.name_prefix}-rag-docs"
   artifacts_bucket_name      = "${var.project_id}-${local.name_prefix}-artifacts"
   force_destroy              = var.force_destroy
+  enable_vector_table        = var.enable_vector_table
   enable_cmek                = local.enable_cmek
   kms_key_name               = local.effective_kms_key_name
   labels                     = var.labels
@@ -102,6 +111,8 @@ module "gke" {
   ]
   enable_cmek                 = local.enable_cmek
   kms_key_name                = local.effective_kms_key_name
+  kubernetes_namespace        = var.gke_kubernetes_namespace
+  kubernetes_service_account  = var.gke_kubernetes_service_account
   deletion_protection         = var.deletion_protection
   enable_gke_backup           = var.enable_backup_dr
   dataset_id                  = module.data_ai.dataset_id
@@ -175,6 +186,8 @@ module "bastion" {
   subnet_id                = module.networking.subnet_id
   create_iap_firewall_rule = true
   enable_firewall_logs     = true
+  enable_cmek              = local.enable_cmek
+  kms_key_name             = local.effective_kms_key_name
   machine_type             = "e2-small"
   enable_tinyproxy         = true
 }
@@ -184,20 +197,23 @@ module "observability" {
   count  = var.enable_observability ? 1 : 0
   source = "./modules/observability"
 
-  project_id              = var.project_id
-  region                  = var.region
-  sink_name               = "${local.name_prefix}-log-sink"
-  create_log_dataset      = true
-  log_dataset_name        = "${replace(local.name_prefix, "-", "_")}_logs"
-  restrict_default_access = var.restrict_bigquery_default_access
-  dataset_owner_members   = var.bigquery_owner_members
-  enable_cmek             = local.enable_cmek
-  kms_key_name            = local.effective_kms_key_name
-  force_destroy           = var.force_destroy
-  alert_email_address     = var.alert_email
-  enable_cloudrun_alerts  = var.enable_cloudrun
-  enable_dashboard        = true
-  dashboard_display_name  = "🤖 AI Foundation (${local.name_prefix}) - Cockpit Observabilité"
+  project_id                 = var.project_id
+  region                     = var.region
+  sink_name                  = "${local.name_prefix}-log-sink"
+  create_log_dataset         = true
+  log_dataset_name           = "${replace(local.name_prefix, "-", "_")}_logs"
+  restrict_default_access    = var.restrict_bigquery_default_access
+  dataset_owner_members      = var.bigquery_owner_members
+  enable_cmek                = local.enable_cmek
+  kms_key_name               = local.effective_kms_key_name
+  force_destroy              = var.force_destroy
+  alert_email_address        = var.alert_email
+  high_latency_threshold_ms  = var.high_latency_threshold_ms
+  enable_cloudrun_alerts     = var.enable_cloudrun
+  enable_genai_observability = var.enable_genai_observability
+  exclude_vpc_flow_logs      = var.exclude_vpc_flow_logs != null ? var.exclude_vpc_flow_logs : !var.enable_gke
+  enable_dashboard           = true
+  dashboard_display_name     = "🤖 AI Foundation (${local.name_prefix}) - Cockpit Observabilité"
 }
 
 
@@ -232,6 +248,9 @@ module "backup_dr" {
   gke_cluster_id              = var.enable_gke ? module.gke[0].cluster_id : ""
   gke_backup_delete_lock_days = var.gke_backup_delete_lock_days
   gke_backup_retention_locked = var.gke_backup_retention_locked != null ? var.gke_backup_retention_locked : (var.deletion_protection && var.gke_backup_delete_lock_days > 0)
+  enable_bastion_backup       = var.enable_bastion
+  bastion_instance_id         = var.enable_bastion ? module.bastion[0].instance_self_link : ""
+  bastion_zone                = var.zone
   enable_cmek                 = local.enable_cmek
   kms_key_name                = local.effective_kms_key_name
 }
@@ -260,11 +279,14 @@ module "security_kms" {
   keyring_name                  = "${local.name_prefix}-keyring"
   key_name                      = "${local.name_prefix}-cmek"
   rotation_period               = var.kms_rotation_period
+  protection_level              = var.kms_protection_level
   enable_artifact_registry_cmek = var.enable_artifact_registry
   enable_secret_manager_cmek    = var.enable_ai_governance
   enable_gke_backup_cmek        = var.enable_backup_dr && var.enable_gke
   enable_gke_cmek               = var.enable_gke
   enable_cloudrun_cmek          = var.enable_cloudrun
+  enable_bastion_cmek           = var.enable_bastion
+  manage_sibling_service_apis   = false
   labels                        = var.labels
 }
 
@@ -273,18 +295,23 @@ module "ai_governance" {
   count  = var.enable_ai_governance ? 1 : 0
   source = "./modules/ai-governance"
 
-  project_id               = var.project_id
-  region                   = var.region
-  model_armor_template_id  = "${local.name_prefix}-guardrail"
-  secret_id                = "${local.name_prefix}-app-config"
-  enable_cmek              = local.enable_cmek
-  kms_key_name             = local.effective_kms_key_name
-  deletion_protection      = var.deletion_protection
-  secret_accessor_members  = local.compute_sa_members
-  model_armor_user_members = local.compute_sa_members
-  enable_vpc_sc            = var.enable_vpc_sc
-  access_policy_id         = var.access_policy_id
-  vpc_sc_perimeter_name    = "${replace(local.name_prefix, "-", "_")}_perimeter"
-  labels                   = var.labels
+  project_id                       = var.project_id
+  region                           = var.region
+  model_armor_template_id          = "${local.name_prefix}-guardrail"
+  secret_id                        = "${local.name_prefix}-app-config"
+  enable_cmek                      = local.enable_cmek
+  kms_key_name                     = local.effective_kms_key_name
+  deletion_protection              = var.deletion_protection
+  force_destroy                    = var.force_destroy
+  secret_accessor_members          = local.compute_sa_members
+  model_armor_user_members         = local.compute_sa_members
+  enable_agent_engine_staging      = var.enable_agent_engine_staging
+  agent_engine_staging_bucket_name = "${var.project_id}-${local.name_prefix}-agent-staging"
+  enable_pt_smoothing_queue        = var.enable_pt_smoothing_queue
+  pt_queue_name                    = "${local.name_prefix}-pt-smoothing"
+  enable_vpc_sc                    = var.enable_vpc_sc
+  access_policy_id                 = var.access_policy_id
+  vpc_sc_perimeter_name            = "${replace(local.name_prefix, "-", "_")}_perimeter"
+  labels                           = var.labels
 }
 

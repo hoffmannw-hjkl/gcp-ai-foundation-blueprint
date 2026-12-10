@@ -45,6 +45,8 @@ gcloud services enable \
   modelarmor.googleapis.com \
   discoveryengine.googleapis.com \
   accesscontextmanager.googleapis.com \
+  dns.googleapis.com \
+  cloudtasks.googleapis.com \
   cloudresourcemanager.googleapis.com \
   iam.googleapis.com \
   --project="$PROJECT_ID"

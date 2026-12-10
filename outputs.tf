@@ -18,6 +18,11 @@ output "subnet_name" {
   value       = module.networking.subnet_name
 }
 
+output "restricted_dns_zone_name" {
+  description = "Name of the Private Cloud DNS zone routing *.googleapis.com to restricted.googleapis.com (if enabled)."
+  value       = module.networking.restricted_dns_zone_name
+}
+
 output "waf_policy_id" {
   description = "Cloud Armor WAF Security Policy full URI."
   value       = try(module.security_waf[0].security_policy_id, null)
@@ -83,6 +88,16 @@ output "gke_app_service_account_email" {
   value       = try(module.gke[0].workload_service_account_email, null)
 }
 
+output "gke_kubernetes_namespace" {
+  description = "Kubernetes namespace bound to the GKE Workload Identity Google Service Account (if GKE is enabled)."
+  value       = var.enable_gke ? var.gke_kubernetes_namespace : null
+}
+
+output "gke_kubernetes_service_account" {
+  description = "Kubernetes ServiceAccount name bound to the GKE Workload Identity Google Service Account (if GKE is enabled)."
+  value       = var.enable_gke ? var.gke_kubernetes_service_account : null
+}
+
 output "workload_identity_pool" {
   description = "Workload Identity Pool for GKE IAM bindings."
   value       = "${var.project_id}.svc.id.goog"
@@ -106,6 +121,16 @@ output "cloudrun_service_uri" {
 output "cloudrun_service_account_email" {
   description = "Dedicated Service Account email for Cloud Run AI service (if enabled)."
   value       = try(module.cloudrun[0].service_account_email, null)
+}
+
+output "cloudrun_lb_backend_service_id" {
+  description = "External HTTPS Load Balancer Backend Service ID fronting Cloud Run with Cloud Armor WAF & IAP (if enable_cloudrun and enable_waf are true)."
+  value       = try(module.security_waf[0].cloudrun_backend_service_id, null)
+}
+
+output "cloudrun_https_url" {
+  description = "External HTTPS Load Balancer URL fronting Cloud Run (when enable_cloudrun, enable_waf, and domain_name are set)."
+  value       = try(module.security_waf[0].cloudrun_https_url, null)
 }
 
 output "bastion_ssh_command" {
@@ -136,6 +161,16 @@ output "backup_geo_dr_vault_id" {
 output "gke_backup_plan_id" {
   description = "Backup for GKE application state plan ID (if enabled)."
   value       = try(module.backup_dr[0].gke_backup_plan_id, null)
+}
+
+output "vm_backup_plan_id" {
+  description = "Compute Engine VM daily Backup & DR plan ID (if enable_backup_dr and enable_bastion are true)."
+  value       = try(module.backup_dr[0].vm_backup_plan_id, null)
+}
+
+output "bastion_backup_association_id" {
+  description = "Bastion VM Backup & DR plan association ID (if enable_backup_dr and enable_bastion are true)."
+  value       = try(module.backup_dr[0].bastion_backup_association_id, null)
 }
 
 output "project_id" {
@@ -193,21 +228,53 @@ output "vpc_sc_perimeter_name" {
   value       = try(module.ai_governance[0].vpc_sc_perimeter_name, null)
 }
 
+output "bigquery_vector_table_id" {
+  description = "Table ID of the BigQuery RAG embeddings vector store table."
+  value       = module.data_ai.vector_table_id
+}
+
+output "bigquery_vector_table_fqn" {
+  description = "Fully qualified BigQuery table identifier (<project>.<dataset>.<table>) for RAG vector search."
+  value       = module.data_ai.vector_table_fqn
+}
+
+output "agent_engine_staging_bucket_url" {
+  description = "gs:// URL of the Vertex AI Agent Engine staging bucket (if enable_ai_governance is true)."
+  value       = try(module.ai_governance[0].agent_engine_staging_bucket_url, null)
+}
+
+output "pt_smoothing_queue_id" {
+  description = "Fully qualified Cloud Tasks queue ID for Vertex AI Provisioned Throughput burst smoothing (if enable_ai_governance is true)."
+  value       = try(module.ai_governance[0].pt_smoothing_queue_id, null)
+}
+
+output "model_armor_blocks_metric_name" {
+  description = "Name of the Cloud Logging user metric counting Model Armor blocked prompts and responses (if enable_observability is true)."
+  value       = try(module.observability[0].model_armor_blocks_metric_name, null)
+}
+
 output "agentic_platform_config" {
   description = "Plug-and-play Vertex AI Agent Engine & ADK 2.0 runtime configuration for multi-agent swarms."
   value = {
-    project_id                = var.project_id
-    region                    = var.region
-    vertex_ai_endpoint        = "${var.region}-aiplatform.googleapis.com"
-    lakehouse_dataset_id      = module.data_ai.dataset_id
-    rag_bucket_name           = module.data_ai.rag_bucket_name
-    artifacts_bucket_name     = module.data_ai.artifacts_bucket_name
-    artifact_registry_url     = try(module.artifact_registry[0].repository_url, null)
-    model_armor_template_name = try(module.ai_governance[0].model_armor_template_name, null)
-    workload_identity_pool    = "${var.project_id}.svc.id.goog"
+    project_id               = var.project_id
+    region                   = var.region
+    vertex_ai_data_residency = var.vertex_ai_data_residency
+    vertex_ai_endpoint       = "${var.region}-aiplatform.googleapis.com"
+    recommended_models = {
+      reasoning = "gemini-4-argon"
+      fast      = "gemini-3.8-flash"
+      embedding = "gemini-embedding-2"
+    }
+    lakehouse_dataset_id            = module.data_ai.dataset_id
+    bigquery_vector_table_id        = module.data_ai.vector_table_id
+    rag_bucket_name                 = module.data_ai.rag_bucket_name
+    artifacts_bucket_name           = module.data_ai.artifacts_bucket_name
+    artifact_registry_url           = try(module.artifact_registry[0].repository_url, null)
+    model_armor_template_name       = try(module.ai_governance[0].model_armor_template_name, null)
+    agent_engine_staging_bucket_url = try(module.ai_governance[0].agent_engine_staging_bucket_url, null)
+    pt_smoothing_queue_id           = try(module.ai_governance[0].pt_smoothing_queue_id, null)
+    workload_identity_pool          = "${var.project_id}.svc.id.goog"
+    gke_kubernetes_namespace        = var.enable_gke ? var.gke_kubernetes_namespace : null
+    gke_kubernetes_service_account  = var.enable_gke ? var.gke_kubernetes_service_account : null
   }
 }
-
-
-
-

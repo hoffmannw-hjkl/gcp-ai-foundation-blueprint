@@ -159,3 +159,55 @@ variable "labels" {
   type        = map(string)
   default     = {}
 }
+
+variable "enable_agent_engine_staging" {
+  description = "Provision a regional, CMEK-capable GCS staging bucket for Vertex AI Agent Engine / ADK deployments."
+  type        = bool
+  default     = true
+}
+
+variable "agent_engine_staging_bucket_name" {
+  description = "Optional explicit name for the Vertex AI Agent Engine staging GCS bucket (auto-generated when empty)."
+  type        = string
+  default     = ""
+}
+
+variable "force_destroy" {
+  description = "Allow deleting the Agent Engine staging GCS bucket even when it contains staged artifacts (useful for demo teardown)."
+  type        = bool
+  default     = false
+}
+
+variable "enable_pt_smoothing_queue" {
+  description = "Provision a Cloud Tasks rate-smoothing queue to protect Vertex AI Provisioned Throughput (PT) quotas against bursty agent traffic."
+  type        = bool
+  default     = true
+}
+
+variable "pt_queue_name" {
+  description = "Name of the Cloud Tasks queue used for Vertex AI Provisioned Throughput burst smoothing."
+  type        = string
+  default     = "ai-foundation-pt-smoothing"
+}
+
+variable "pt_max_dispatches_per_second" {
+  description = "Maximum task dispatches per second enforced by the Vertex AI PT smoothing queue."
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.pt_max_dispatches_per_second > 0
+    error_message = "pt_max_dispatches_per_second must be strictly greater than 0."
+  }
+}
+
+variable "pt_max_concurrent_dispatches" {
+  description = "Maximum concurrent task dispatches enforced by the Vertex AI PT smoothing queue."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.pt_max_concurrent_dispatches > 0
+    error_message = "pt_max_concurrent_dispatches must be strictly greater than 0."
+  }
+}

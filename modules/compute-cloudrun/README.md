@@ -28,9 +28,12 @@ Ce module fournit une infrastructure d'exécution **Serverless** basée sur **Cl
 | `min_instance_count` | Nombre minimum d'instances (0 pour scale-to-zero) | `number` | `0` | Non |
 | `max_instance_count` | Nombre maximum d'instances pour l'auto-scaling | `number` | `10` | Non |
 | `ingress_settings` | Paramètre d'ingress (ALL, INTERNAL, INTERNAL_LB) | `string` | `"INGRESS_TRAFFIC_ALL"` | Non |
+| `request_timeout` | Durée maximale par requête (ex: `300s` pour SSE/LLM streaming) | `string` | `"300s"` | Non |
+| `cpu_idle` | Facturation CPU à la requête (`true` par défaut, FinOps ; `startup_cpu_boost` actif) | `bool` | `true` | Non |
 | `allow_unauthenticated` | Autoriser les invocations publiques sans token IAM | `bool` | `false` | Non |
 | `env_vars` | Variables d'environnement pour le conteneur | `map(string)` | `{}` | Non |
-| `enable_vpc_connector` | Activer le connecteur Serverless VPC Access | `bool` | `true` | Non |
+| `enable_direct_vpc_egress` | Activer Direct VPC Egress Cloud Run v2 (recommandé) | `bool` | `true` | Non |
+| `enable_vpc_connector` | Activer le connecteur Serverless VPC Access legacy (fallback) | `bool` | `false` | Non |
 | `vpc_network_name` | Nom du réseau VPC auquel raccorder le connecteur | `string` | `""` | Non |
 | `vpc_connector_cidr` | Plage /28 dédiée au connecteur VPC | `string` | `"10.8.0.0/28"` | Non |
 | `vpc_connector_id` | ID d'un connecteur existant (si déjà provisionné) | `string` | `""` | Non |

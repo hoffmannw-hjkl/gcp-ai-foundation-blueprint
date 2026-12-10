@@ -42,14 +42,14 @@
       </button>
     </div>
 
-    <!-- Badges Statut Infra -->
+    <!-- Badges Statut Infra (hydratés dynamiquement via /healthz & SSE meta) -->
     <div class="hidden md:flex items-center space-x-3 text-xs">
-      <span class="flex items-center space-x-1.5 text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span>Vertex AI Connecté</span>
+      <span id="runtime-status-pill" class="flex items-center space-x-1.5 text-slate-300 bg-slate-800/80 px-2.5 py-1 rounded-full border border-slate-700">
+        <span id="runtime-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span id="runtime-status-text">Initialisation Runtime...</span>
       </span>
-      <span class="text-slate-400 border border-slate-800 bg-slate-950 px-2.5 py-1 rounded-full">
-        <i class="fa-solid fa-shield-halved text-blue-400 mr-1"></i> Cloud Armor WAF Actif
+      <span id="model-armor-header-pill" class="text-slate-400 border border-slate-800 bg-slate-950 px-2.5 py-1 rounded-full">
+        <i class="fa-solid fa-shield-halved text-blue-400 mr-1"></i> <span id="model-armor-header-text">Cloud Armor WAF Actif</span>
       </span>
     </div>
   </header>
@@ -79,9 +79,9 @@
         <!-- Rempli dynamiquement par JS -->
       </div>
 
-      <div class="pt-4 border-t border-slate-800/80 text-[11px] text-slate-300 flex items-center justify-between">
-        <span>Bucket : <code class="text-slate-200">gs://...-rag-docs</code></span>
-        <i class="fa-solid fa-lock text-emerald-500" title="UBLA & Versioning activés"></i>
+      <div class="pt-4 border-t border-slate-800/80 text-[11px] text-slate-300 flex items-center justify-between gap-2">
+        <span class="truncate">Bucket : <code id="rag-bucket-display" class="text-slate-200">gs://...-rag-docs</code></span>
+        <span id="gcs-persist-badge" class="flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400" title="UBLA & Versioning activés">Local</span>
       </div>
     </aside>
 

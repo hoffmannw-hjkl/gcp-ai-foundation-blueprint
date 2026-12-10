@@ -62,3 +62,32 @@ variable "deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "gke_kubernetes_namespace" {
+  description = "Kubernetes namespace bound to the GKE Workload Identity Google Service Account."
+  type        = string
+  default     = "ai-workloads"
+}
+
+variable "gke_kubernetes_service_account" {
+  description = "Kubernetes ServiceAccount name bound to the GKE Workload Identity Google Service Account."
+  type        = string
+  default     = "ai-workload-sa"
+}
+
+variable "kms_protection_level" {
+  description = "Cloud KMS protection level for generated CMEK key versions (SOFTWARE by default, or HSM for FIPS 140-2 Level 3 hardware-backed keys)."
+  type        = string
+  default     = "SOFTWARE"
+
+  validation {
+    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+    error_message = "kms_protection_level must be either SOFTWARE or HSM."
+  }
+}
+
+variable "enable_restricted_googleapis_dns" {
+  description = "Create a Private Cloud DNS zone for googleapis.com pointing to restricted.googleapis.com (199.36.153.4/30) and a custom VPC route (auto-enabled when enable_vpc_sc = true if null)."
+  type        = bool
+  default     = null
+}

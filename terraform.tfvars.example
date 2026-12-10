@@ -1,15 +1,26 @@
 # ==============================================================================
 # Configuration Exemple pour GCP AI Foundation Blueprint
-# Copiez ce fichier vers 'terraform.tfvars' et décommentez le profil souhaité.
+#
+# BONNE PRATIQUE D'EXPLOITATION (2 Workspaces / États Terraform séparés) :
+# Utilisez ce même socle IaC dans DEUX workspaces ou fichiers d'état distincts :
+#   1. Workspace Dev / Démo (Profil A : Cloud Run Serverless, scale-to-zero)
+#   2. Workspace Prod Souveraine (Profil B : GKE Autopilot + WAF + CMEK + WORM)
+# Ne basculez jamais `enable_gke` à chaud sur un même état Terraform live
+# (cela détruirait/recréerait le plan de calcul, les IAM et la topologie PSA).
+#
+# Exemple :
+#   terraform workspace new dev-serverless  && terraform apply -var-file=dev.tfvars
+#   terraform workspace new prod-sovereign  && terraform apply -var-file=prod.tfvars
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
 # 1. Paramètres de Base (Communs à tous les profils)
 # ------------------------------------------------------------------------------
-project_id      = "my-gcp-ai-project-id"
-region          = "europe-west1"
-zone            = "europe-west1-b"
-resource_prefix = "ai-base"
+project_id               = "my-gcp-ai-project-id"
+region                   = "europe-west1"
+zone                     = "europe-west1-b"
+resource_prefix          = "ai-base"
+vertex_ai_data_residency = "eu" # Frontière de résidence Vertex AI (eu, europe-west1, europe-west4, us, global)
 
 # Suffixe aléatoire anti-collision (recommandé: true pour éviter les collisions GCS)
 enable_random_suffix = true
@@ -22,59 +33,75 @@ labels = {
 }
 
 # ------------------------------------------------------------------------------
-# 2. Choix du Profil d'Architecture (Décommentez Profil A ou Profil B)
+# 2. Choix du Profil d'Architecture (Un workspace/état dédié par profil)
 # ------------------------------------------------------------------------------
 
-# === PROFIL A : Démo Légère & Serverless (Cloud Run + Data/AI — Recommandé pour Démos) ===
-# Déploiement rapide (~2 min), coût quasi nul au repos (scale-to-zero), Direct VPC Egress.
-enable_gke               = false
-enable_cloudrun          = true
-enable_bastion           = false
-enable_waf               = false
-waf_enforce_sqli_xss     = false
-enable_observability     = true
-enable_backup_dr         = false
-enable_artifact_registry = true
-enable_kms               = false
-enable_ai_governance     = false
-enable_vpc_sc            = false
-deletion_protection      = false
-force_destroy            = true
+# === PROFIL A : Workspace Dev / Démo Légère & Serverless (Cloud Run + Data/AI) ===
+# Déploiement rapide (~2 min), coût quasi nul au repos (scale-to-zero, cpu_idle=true),
+# Direct VPC Egress, PSA désactivé auto, flow logs exclus du sink BQ auto.
+enable_gke                       = false
+enable_cloudrun                  = true
+enable_bastion                   = false
+enable_waf                       = false
+waf_enforce_sqli_xss             = false
+enable_observability             = true
+enable_genai_observability       = true
+enable_vector_table              = true
+enable_backup_dr                 = false
+enable_artifact_registry         = true
+enable_kms                       = false
+enable_ai_governance             = false
+enable_vpc_sc                    = false
+enable_restricted_googleapis_dns = null # Auto-activé uniquement si enable_vpc_sc = true
+deletion_protection              = false
+force_destroy                    = true
 
-# === PROFIL B : Production Enterprise Souveraine (Décommentez pour GKE + WAF + CMEK + Model Armor + WORM) ===
-# enable_gke                  = true
-# enable_cloudrun             = false
-# enable_bastion              = true
-# enable_waf                  = true
-# waf_enforce_sqli_xss        = true
-# enable_observability        = true
-# enable_backup_dr                = true
-# gke_backup_delete_lock_days     = 7
-# gke_backup_retention_locked     = true
-# backup_vault_access_restriction = "WITHIN_PROJECT" # ou "WITHIN_ORGANIZATION"
-# backup_vault_effective_time     = "2026-12-31T00:00:00Z" # verrouillage WORM irrévocable en production
-# enable_artifact_registry    = true
-# enable_kms                  = true
-# enable_ai_governance        = true
-# enable_vpc_sc               = false # Passer à true avec access_policy_id renseigné (droits Org Admin)
-# deletion_protection         = true
-# force_destroy               = false
+# === PROFIL B : Workspace Production Enterprise Souveraine (GKE + WAF + CMEK + Model Armor + WORM) ===
+# Décommentez dans un fichier dédié `prod.tfvars` (sur un workspace/état séparé) :
+# enable_gke                       = true
+# gke_kubernetes_namespace         = "ai-workloads"
+# gke_kubernetes_service_account   = "ai-workload-sa"
+# enable_cloudrun                  = false
+# enable_bastion                   = true
+# enable_waf                       = true
+# waf_enforce_sqli_xss             = true
+# nat_log_filter                   = "ALL" # Journalisation Cloud NAT complète en entreprise (défaut: ERRORS_ONLY)
+# enable_observability             = true
+# enable_genai_observability       = true  # Widgets Vertex AI + métrique & alerte Model Armor blocks
+# enable_vector_table              = true  # Table BigQuery partitionnée/clusterisée `rag_embeddings` (FLOAT64 REPEATED)
+# enable_backup_dr                 = true  # Coffres WORM + Backup for GKE + Backup & DR VM Bastion
+# gke_backup_delete_lock_days      = 7
+# gke_backup_retention_locked      = true
+# backup_vault_access_restriction  = "WITHIN_PROJECT" # ou "WITHIN_ORGANIZATION"
+# backup_vault_effective_time      = "2026-12-31T00:00:00Z" # verrouillage WORM irrévocable en production
+# enable_artifact_registry         = true
+# enable_kms                       = true
+# kms_protection_level             = "SOFTWARE" # Passer à "HSM" (FIPS 140-2 Level 3) en secteur régulé — note FinOps : surcoût par version de clé HSM (~1 $/mois + opérations HSM)
+# enable_ai_governance             = true
+# enable_agent_engine_staging      = true  # Bucket GCS staging CMEK pour Vertex AI Agent Engine / ADK
+# enable_pt_smoothing_queue        = true  # File Cloud Tasks de lissage Provisioned Throughput Vertex AI
+# enable_vpc_sc                    = false # Passer à true avec access_policy_id renseigné (droits Org Admin)
+# enable_restricted_googleapis_dns = null  # Auto-activé dès que enable_vpc_sc = true (Zone DNS privée googleapis.com -> 199.36.153.4/30 + route VPC)
+# deletion_protection              = true
+# force_destroy                    = false
 
 # ------------------------------------------------------------------------------
-# 3. Sécurité, WAF, CMEK & Gouvernance Souveraine (Optionnel)
+# 3. Sécurité, WAF, IAP, CMEK & Gouvernance Souveraine (Optionnel)
 # ------------------------------------------------------------------------------
 domain_name           = ""                         # ex: "demo.altostrat.com" (laisser vide si pas de domaine)
 admin_email           = "user@example.com"         # Principal IAP (email nu -> user:, ou préfixe explicite user:/group:/serviceAccount:/domain:)
+cloudrun_iap_members  = []                         # Principaux IAP additionnels scopés au Backend Service Cloud Run LB (ex: ["group:ai-users@example.com"])
 allowed_ip_ranges     = []                         # Allowlist CIDR Cloud Armor optionnelle (ex: ["203.0.113.0/24"] -> passe la règle par défaut à deny(403))
-excluded_upload_paths = ["/api/documents/upload"]  # Chemins exclus de l'inspection OWASP body (upload PDF)
+excluded_upload_paths = ["/api/documents/upload"]  # Chemins POST exacts exclus de l'inspection OWASP body (upload PDF)
 kms_key_name          = ""                         # Clé Cloud KMS (CMEK) existante optionnelle (sinon créée si enable_kms = true)
 access_policy_id      = ""                         # ID numérique Access Context Manager pour VPC-SC (laisser vide en sandbox Argolis)
 
 # ------------------------------------------------------------------------------
 # 4. Observabilité, Alerting SRE & FinOps (Optionnel)
 # ------------------------------------------------------------------------------
-alert_email     = "sre-alerts@example.com"
-billing_account = ""     # ex: "012345-678901-ABCDEF" (laisser vide pour désactiver le budget)
-budget_amount   = 100    # Budget mensuel cible
-budget_currency = "USD"
+alert_email               = "sre-alerts@example.com"
+high_latency_threshold_ms = 15000  # Seuil P95 adapté aux réponses LLM / streaming GenAI
+billing_account           = ""     # ex: "012345-678901-ABCDEF" (laisser vide pour désactiver le budget)
+budget_amount             = 100    # Budget mensuel cible
+budget_currency           = "USD"
 

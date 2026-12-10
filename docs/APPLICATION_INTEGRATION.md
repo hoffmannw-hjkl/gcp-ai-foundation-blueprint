@@ -15,13 +15,13 @@ flowchart LR
     Dev -->|2. Tunnel IAP| Bastion["VM Bastion\n(Accès GKE Privé)"]
     Bastion -->|3. kubectl apply| K8s["Cluster GKE Autopilot"]
     
-    subgraph K8s_Workload ["Pods Applicatifs (Namespace démo)"]
-        Pod["Pod AI Application\n(FastAPI / Streamlit / vLLM)"]
-        KSA["K8s Service Account\n(annoté iam.gke.io)"]
+    subgraph K8s_Workload ["Pods Applicatifs (Namespace ai-workloads)"]
+        Pod["Pod AI Application\n(FastAPI / Go / ADK 2.0)"]
+        KSA["K8s Service Account\n(ai-workload-sa annoté iam.gke.io)"]
         Pod -.-> KSA
     end
     
-    KSA ==>|Workload Identity\n(Zéro clé JSON)| GCP_Services["Services Google Cloud\n- Vertex AI (Gemini 4 / 3.8 Flash, gemini-embedding-2)\n- BigQuery Lakehouse (CMEK 90j)\n- Buckets GCS RAG & Artifacts"]
+    KSA ==>|Workload Identity\n(Zéro clé JSON)| GCP_Services["Services Google Cloud\n- Vertex AI (gemini-4-argon, gemini-3.8-flash, gemini-embedding-2)\n- BigQuery Lakehouse + rag_embeddings (CMEK 90j)\n- Buckets GCS RAG, Artifacts & Agent Engine Staging"]
     
     Ingress["External HTTPS Ingress\n(IP Statique + SSL Managé)"] -->|Cloud Armor WAF| Pod
 ```
@@ -40,60 +40,67 @@ cd gcp-ai-foundation-blueprint
 PROJECT_ID=$(gcloud config get-value project)
 GKE_CLUSTER=$(terraform output -raw gke_cluster_name)
 GKE_GSA=$(terraform output -raw gke_app_service_account_email)
+GKE_NAMESPACE=$(terraform output -raw gke_kubernetes_namespace)
+GKE_KSA=$(terraform output -raw gke_kubernetes_service_account)
 CLOUDRUN_SA=$(terraform output -raw cloudrun_service_account_email)
+CLOUDRUN_URL=$(terraform output -raw cloudrun_https_url)
+CLOUDRUN_BACKEND_ID=$(terraform output -raw cloudrun_lb_backend_service_id)
 VPC_NETWORK=$(terraform output -raw vpc_network_name)
 SUBNET_NAME=$(terraform output -raw subnet_name)
 BASTION_CMD=$(terraform output -raw bastion_ssh_command)
 RAG_BUCKET=$(terraform output -raw rag_bucket_name)
 ARTIFACTS_BUCKET=$(terraform output -raw artifacts_bucket_name)
 BQ_DATASET=$(terraform output -raw lakehouse_dataset_id)
+BQ_VECTOR_TABLE=$(terraform output -raw bigquery_vector_table_id)
 WAF_POLICY=$(terraform output -raw waf_policy_name)
 GLOBAL_IP_NAME=$(terraform output -raw external_ip_name)
 AR_REPO_URL=$(terraform output -raw artifact_registry_repository_url)
 MODEL_ARMOR_TEMPLATE=$(terraform output -raw model_armor_template_name)
 ```
 
+> 💡 **Contrat JSON Unifié** : Vous pouvez également consommer l'ensemble de ces paramètres en une commande via `terraform output -json agentic_platform_config` (qui inclut `artifact_registry_url`, `vertex_ai_data_residency`, les modèles GA 2026 recommandés, `bigquery_vector_table_id`, `agent_engine_staging_bucket_url` et `pt_smoothing_queue_id`).
 
 ---
 
-## 2. Option A : Déploiement sur GKE Autopilot (Recommandé)
+## 2. Option A : Déploiement sur GKE Autopilot (Workspace Production Souveraine)
 
-### Étape 2.1 : Packager et publier votre conteneur
+Les manifests de référence complets sont disponibles dans [`examples/03-sample-app-manifests/`](../examples/03-sample-app-manifests/) (`00-namespace.yaml` à `05-ingress.yaml`), pré-alignés sur le namespace **`ai-workloads`** et le KSA **`ai-workload-sa`**.
 
-1. Créez un dépôt Docker sur Artifact Registry s'il n'existe pas encore :
-   ```bash
-   gcloud artifacts repositories create ai-app-repo \
-     --repository-format=docker \
-     --location=europe-west1 \
-     --description="Dépôt d'images pour applications AI" \
-     --project="${PROJECT_ID}"
-   ```
+### Étape 2.1 : Packager et publier votre conteneur dans l'Artifact Registry Terraform
 
-2. Compilez et poussez votre conteneur avec Google Cloud Build :
-   ```bash
-   # Depuis la racine de votre projet applicatif contenant un Dockerfile :
-   gcloud builds submit \
-     --tag "europe-west1-docker.pkg.dev/${PROJECT_ID}/ai-app-repo/my-ai-app:latest" \
-     --project="${PROJECT_ID}" \
-     .
-   ```
+Le blueprint provisionne déjà un dépôt Docker régional durci (politiques de nettoyage FinOps, tags immuables en production, CMEK et `roles/artifactregistry.reader` pré-attribué au GSA GKE/Cloud Run). Utilisez directement son URL `AR_REPO_URL` sans créer de dépôt manuel :
+
+```bash
+# Depuis la racine de votre projet applicatif contenant un Dockerfile :
+AR_REPO_URL=$(terraform -chdir=../gcp-ai-foundation-blueprint output -raw artifact_registry_repository_url)
+
+gcloud builds submit \
+  --tag "${AR_REPO_URL}/my-ai-app:latest" \
+  --project="${PROJECT_ID}" \
+  .
+```
 
 ---
 
-### Étape 2.2 : Configurer Workload Identity (Zéro Clé JSON)
+### Étape 2.2 : Créer le Namespace `ai-workloads` et configurer Workload Identity (Zéro Clé JSON)
 
-Le blueprint a déjà associé le Google Service Account (`roles/aiplatform.user`, `roles/bigquery.dataEditor`, `roles/storage.objectViewer`) au compte de service Kubernetes :
-- **Namespace Kubernetes** : `default` (ou votre namespace dédié)
-- **K8s Service Account (KSA)** : `ai-workload-sa`
+Le blueprint associe automatiquement le Google Service Account (`roles/aiplatform.user`, `roles/bigquery.dataEditor`, `roles/storage.objectUser`, `roles/artifactregistry.reader`) au couple Kubernetes par défaut :
+- **Namespace Kubernetes** : `ai-workloads` (`gke_kubernetes_namespace`)
+- **K8s Service Account (KSA)** : `ai-workload-sa` (`gke_kubernetes_service_account`)
 
-Créez le manifest `k8s-service-account.yaml` :
+Créez `00-namespace.yaml` et `01-service-account.yaml` :
 
 ```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-workloads
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: ai-workload-sa
-  namespace: default
+  namespace: ai-workloads
   annotations:
     # Lier le compte Kubernetes au compte Google Cloud créé par Terraform
     iam.gke.io/gcp-service-account: "ai-demo-xxxx-gke-ai-sa@VOTRE_PROJECT_ID.iam.gserviceaccount.com"
@@ -103,31 +110,31 @@ metadata:
 
 ### Étape 2.3 : Configurer le BackendConfig (Cloud Armor WAF & IAP)
 
-Pour attacher la politique de sécurité **Cloud Armor WAF** (règles OWASP Top 10 et Rate Limiting) à votre service, créez `backend-config.yaml` :
+Pour attacher la politique de sécurité **Cloud Armor WAF** (règles OWASP Top 10 et Rate Limiting) à votre service, créez `02-backend-config.yaml` :
 
 ```yaml
 apiVersion: cloud.google.com/v1
 kind: BackendConfig
 metadata:
   name: ai-app-backend-config
-  namespace: default
+  namespace: ai-workloads
 spec:
   securityPolicy:
-    name: "ai-demo-xxxx-waf-policy" # Output Terraform: nom de la waf_policy
+    name: "ai-demo-xxxx-waf-policy" # Output Terraform: waf_policy_name
 ```
 
 ---
 
 ### Étape 2.4 : Déployer l'Application & le Service
 
-Créez `deployment.yaml` en injectant les variables d'environnement pointant vers vos ressources managées :
+Créez `03-deployment.yaml` et `04-service.yaml` en injectant l'image issue de `AR_REPO_URL` et les variables d'environnement des ressources managées :
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: my-ai-app
-  namespace: default
+  namespace: ai-workloads
 spec:
   replicas: 2
   selector:
@@ -141,7 +148,7 @@ spec:
       serviceAccountName: ai-workload-sa  # Workload Identity activé !
       containers:
       - name: app
-        image: europe-west1-docker.pkg.dev/VOTRE_PROJECT_ID/ai-app-repo/my-ai-app:latest
+        image: europe-west1-docker.pkg.dev/VOTRE_PROJECT_ID/ai-demo-xxxx-docker/my-ai-app:latest
         ports:
         - containerPort: 8080
         env:
@@ -149,12 +156,18 @@ spec:
           value: "VOTRE_PROJECT_ID"
         - name: GCP_REGION
           value: "europe-west1"
+        - name: GEMINI_MODEL
+          value: "gemini-3.8-flash"
+        - name: EMBEDDING_MODEL
+          value: "gemini-embedding-2"
         - name: RAG_BUCKET
           value: "gs://VOTRE_PROJECT_ID-ai-demo-xxxx-rag-docs"
         - name: ARTIFACTS_BUCKET
           value: "gs://VOTRE_PROJECT_ID-ai-demo-xxxx-artifacts"
         - name: BQ_DATASET
           value: "ai_demo_xxxx_lakehouse"
+        - name: BQ_VECTOR_TABLE
+          value: "rag_embeddings"
         resources:
           requests:
             cpu: "500m"
@@ -167,7 +180,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: my-ai-service
-  namespace: default
+  namespace: ai-workloads
   annotations:
     cloud.google.com/backend-config: '{"default": "ai-app-backend-config"}'
     cloud.google.com/neg: '{"ingress": true}' # Requis pour GKE Ingress natif
@@ -220,7 +233,7 @@ apiVersion: networking.gke.io/v1
 kind: ManagedCertificate
 metadata:
   name: ai-app-managed-cert
-  namespace: default
+  namespace: ai-workloads
 spec:
   domains:
     - "mon-app.votre-domaine.demo.altostrat.com"
@@ -230,14 +243,14 @@ spec:
 
 ### Étape 2.6 : Exposer via l'External Ingress (HTTPS + IP Réservée + Certificat)
 
-Créez ou adaptez `ingress.yaml` pour lier le Load Balancer externe Google Cloud, l'adresse IP globale et le certificat SSL managé :
+Créez ou adaptez `05-ingress.yaml` pour lier le Load Balancer externe Google Cloud, l'adresse IP globale et le certificat SSL managé :
 
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: ai-app-ingress
-  namespace: default
+  namespace: ai-workloads
   annotations:
     kubernetes.io/ingress.class: "gce"
     # Utiliser l'IP statique globale créée par le module security-waf
@@ -273,7 +286,7 @@ gcloud compute scp *.yaml ai-demo-xxxx-bastion:~ \
   --project=VOTRE_PROJECT_ID \
   --tunnel-through-iap
 
-# 2. Se connecter au Bastion et appliquer les manifests
+# 2. Se connecter au Bastion et appliquer les manifests dans ai-workloads
 gcloud compute ssh ai-demo-xxxx-bastion \
   --zone=europe-west1-b \
   --project=VOTRE_PROJECT_ID \
@@ -281,35 +294,43 @@ gcloud compute ssh ai-demo-xxxx-bastion \
 
 # (Sur le bastion) :
 gcloud container clusters get-credentials ai-demo-xxxx-gke --region europe-west1 --internal-ip
-kubectl apply -f k8s-service-account.yaml
-kubectl apply -f backend-config.yaml
-kubectl apply -f deployment.yaml
-kubectl apply -f ingress.yaml
+kubectl apply -f 00-namespace.yaml
+kubectl apply -f 01-service-account.yaml
+kubectl apply -f 02-backend-config.yaml
+kubectl apply -f 03-deployment.yaml
+kubectl apply -f 04-service.yaml
+kubectl apply -f 05-managed-cert.yaml
+kubectl apply -f 05-ingress.yaml
 
 # Vérifier le statut des Pods
-kubectl get pods -w
+kubectl get pods -n ai-workloads -w
 ```
 
 ---
 
-## 3. Option B : Déploiement sur Cloud Run v2 (Serverless — Direct VPC Egress)
+## 3. Option B : Déploiement sur Cloud Run v2 (Workspace Serverless — Direct VPC Egress + External HTTPS LB / WAF / IAP)
 
-Si vous préférez une architecture Serverless avec dimensionnement à zéro (*Profil A*) :
+Pour une architecture Serverless avec dimensionnement à zéro et facturation à la requête (`cpu_idle = true`) dans un **workspace Terraform dédié (*Profil A*)** :
 
-1. Activez `enable_cloudrun = true` dans votre `terraform.tfvars`.
-2. Déployez votre conteneur en le rattachant directement au VPC via **Direct VPC Egress** et au compte de service dédié généré par Terraform :
+1. Dans votre workspace Serverless (`dev.tfvars`), activez `enable_cloudrun = true` (et `enable_gke = false`).
+2. **Exposition Zero-Trust avec WAF & IAP (recommandé pour toute URL exposée)** : Activez également `enable_waf = true`, renseignez `domain_name` + `admin_email` (et optionnellement `cloudrun_iap_members`). Terraform provisionne automatiquement :
+   - Un **Serverless NEG** pointant vers votre service Cloud Run (ingress verrouillé sur `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`),
+   - Un **Backend Service External Managed** attaché à la politique **Cloud Armor WAF** (OWASP Top 10 + Rate Limiting) avec **IAP activé** et un binding IAM `roles/iap.httpsResourceAccessor` **strictement scopé à ce Backend Service**,
+   - Une **URL Map**, un **Target HTTPS Proxy** (certificat SSL managé) et une **Global Forwarding Rule** exposés via `cloudrun_https_url` et `cloudrun_lb_backend_service_id`.
+3. Déployez votre image issue de l'Artifact Registry géré par Terraform (`AR_REPO_URL`) :
    ```bash
    gcloud run deploy my-ai-service \
-     --image="europe-west1-docker.pkg.dev/${PROJECT_ID}/ai-app-repo/my-ai-app:latest" \
+     --image="${AR_REPO_URL}/my-ai-app:latest" \
      --region="europe-west1" \
      --service-account="${CLOUDRUN_SA}" \
      --network="${VPC_NETWORK}" \
      --subnet="${SUBNET_NAME}" \
      --vpc-egress="all-traffic" \
-     --set-env-vars="GCP_PROJECT=${PROJECT_ID},BQ_DATASET=${BQ_DATASET},GCS_BUCKET=${RAG_BUCKET}" \
+     --set-env-vars="GCP_PROJECT=${PROJECT_ID},GCP_REGION=europe-west1,GEMINI_MODEL=gemini-3.8-flash,EMBEDDING_MODEL=gemini-embedding-2,RAG_BUCKET=${RAG_BUCKET},BQ_DATASET=${BQ_DATASET},BQ_VECTOR_TABLE=${BQ_VECTOR_TABLE},MODEL_ARMOR_TEMPLATE=${MODEL_ARMOR_TEMPLATE}" \
      --no-allow-unauthenticated \
      --project="${PROJECT_ID}"
    ```
+   *(Récupérez ensuite l'URL HTTPS finale via `terraform output -raw cloudrun_https_url` et l'ID du backend pour la validation JWT IAP via `terraform output -raw cloudrun_lb_backend_service_id`.)*
 
 
 ---
@@ -361,11 +382,11 @@ if __name__ == "__main__":
 ## 5. Vérification & Observabilité
 
 Une fois déployé :
-1. **Accédez au Dashboard SRE** : Ouvrez Cloud Monitoring via l'URL `monitoring_dashboard_id` pour observer le CPU/RAM des pods et les requêtes bloquées par Cloud Armor WAF.
+1. **Accédez au Dashboard SRE & GenAI** : Ouvrez Cloud Monitoring via `monitoring_dashboard_id` pour observer le CPU/RAM des pods, les requêtes Cloud Armor WAF, les 4 widgets GenAI Vertex AI et la métrique `model_armor_blocks`.
 2. **Consultez les logs applicatifs dans BigQuery** :
    ```sql
    SELECT timestamp, severity, textPayload
-   FROM `VOTRE_PROJECT_ID.ai_demo_xxxx_lakehouse_logs.stdout_*`
+   FROM `VOTRE_PROJECT_ID.ai_demo_xxxx_logs.stdout_*`
    ORDER BY timestamp DESC
    LIMIT 100;
    ```

@@ -2,7 +2,7 @@ apiVersion: networking.gke.io/v1
 kind: ManagedCertificate
 metadata:
   name: sample-ai-managed-cert
-  namespace: default
+  namespace: ai-workloads
 spec:
   domains:
     # Remplacez par votre FQDN pointant sur l'IP statique globale

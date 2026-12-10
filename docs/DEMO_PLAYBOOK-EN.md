@@ -44,29 +44,29 @@ The self-documented `Makefile` surfaces standardized targets for formatting, val
 
 ---
 
-## 🔹 Stage 2: Plug-and-Play Modularity — From Serverless PoC to Mission-Critical Production
+## 🔹 Stage 2: "1 IaC Codebase, 2 Separate Workspaces" — From Serverless Dev to Sovereign Production
 
 ### 1. 🖱️ Action to Perform
-Demonstrate how root **Feature Toggles** (`variables.tf`) adapt the infrastructure to customer budget and maturity without rewriting a single line of HCL:
+Demonstrate how **Terraform Architecture Profiles** (`variables.tf` + `terraform.tfvars.example`) drive **two separate Terraform workspaces/state files** (Serverless Dev/Demo vs Sovereign GKE Production) from a single standardized IaC codebase — never hot-toggling `enable_gke` in-place on a live state:
 
-- **Option A — Simulate the *Lightweight / Serverless Demo* Profile (~$30/month)**:
+- **Option A — Simulate the *Profile A: Lightweight / Serverless Demo* Workspace (~$30/month)**:
   ```bash
   make demo-light
   ```
-- **Option B — Simulate the *Full Enterprise Production* Profile (Zero-Trust + GKE Autopilot + CMEK + WORM)**:
+- **Option B — Simulate the *Profile B: Full Enterprise Production* Workspace (Zero-Trust + GKE Autopilot + CMEK/HSM + WORM)**:
   ```bash
   make demo-enterprise
   ```
 
 ### 2. 🤖 Which GCP Services Act Under the Hood
-| Profile | Activated GCP Modules | Deactivated Modules (`count = 0`) |
+| Profile (Dedicated Workspace) | Activated GCP Modules | Deactivated Modules (`count = 0`) |
 | :--- | :--- | :--- |
-| **Lightweight (`demo-light`)** | VPC + PSA, Cloud Run v2 (Direct VPC Egress), Artifact Registry, GCS UBLA, BigQuery, Vertex AI (`Gemini 4 / 3.8 Flash`, `gemini-embedding-2`), Observability & FinOps Budgets | GKE Autopilot (`enable_gke=false`), Cloud Armor WAF (`enable_waf=false`), IAP Bastion (`enable_bastion=false`), Backup DR (`enable_backup_dr=false`), Cloud KMS (`enable_kms=false`), AI Governance (`enable_ai_governance=false`) |
-| **Enterprise (`demo-enterprise`)** | **All 12 modules**, including private GKE Autopilot, Cloud Armor OWASP Top 10 WAF (SQLi/XSS enforced), Debian 13 Bastion, Artifact Registry, Cloud KMS CMEK (90-day rotation), Model Armor, Secret Manager, optional VPC-SC, and WORM Backup Vault + 7-day GKE delete lock | Cloud Run (`enable_cloudrun=false`) |
+| **Lightweight (`demo-light`)** | VPC + Cloud NAT (`ERRORS_ONLY`), Cloud Run v2 (Direct VPC Egress, `cpu_idle = true`), Artifact Registry, GCS UBLA/PAP, BigQuery Lakehouse + `rag_embeddings` vector table, Vertex AI (`gemini-4-argon`, `gemini-3.8-flash`, `gemini-embedding-2`), GenAI Observability (VPC flow logs excluded from BQ sink) & FinOps Budgets | GKE Autopilot (`enable_gke=false`), Private Service Access (auto-off outside GKE), Cloud Armor WAF (`enable_waf=false`), IAP Bastion (`enable_bastion=false`), Backup DR (`enable_backup_dr=false`), Cloud KMS (`enable_kms=false`), AI Governance (`enable_ai_governance=false`) |
+| **Enterprise (`demo-enterprise`)** | **All 12 modules**: VPC + PSA + Cloud NAT (`ALL`), private GKE Autopilot (`ai-workloads/ai-workload-sa`, CMEK), Cloud Armor OWASP Top 10 WAF (SQLi/XSS enforced), Debian 13 Bastion (CMEK + VM Backup & DR plan), Artifact Registry (immutable tags), Cloud KMS CMEK 90-day (`SOFTWARE` or `HSM`), Model Armor + `model_armor_blocks` metric/alert, Secret Manager, Agent Engine Staging, PT Smoothing Queue, optional VPC-SC + `restricted.googleapis.com` private DNS (`199.36.153.4/30`, auto-enabled with VPC-SC), and WORM Backup Vault + 7-day GKE delete lock (`gke_backup_retention_locked=true`) | Cloud Run (`enable_cloudrun=false`) |
 
 ### 3. 👀 What to Observe & 💡 Key Customer Pitch
-- **On screen**: `terraform plan` dynamically computes the resource graph without broken dependencies.
-- **💡 Key Customer Pitch**: *"Start an AI PoC in 5 minutes with Cloud Run and Vertex AI for ~$30/month. When moving to regulated banking or public-sector production, enable GKE Autopilot, Cloud KMS CMEK, and Cloud Armor WAF by flipping boolean flags."*
+- **On screen**: `terraform plan` dynamically computes the resource graph with FinOps defaults tuned to the target workspace.
+- **💡 Key Customer Pitch**: *"Standardize your platform engineering on a single Terraform codebase instantiated across two isolated workspaces: a Serverless Dev/Demo workspace (Cloud Run `cpu_idle=true`, scale-to-zero) that spins up in 2 minutes, and a dedicated Sovereign Production workspace (private GKE Autopilot, CMEK/HSM, Model Armor, VPC-SC + `restricted.googleapis.com` private DNS, WORM vaults) for regulated workloads."*
 
 ---
 
@@ -102,10 +102,11 @@ make verify
 ```
 
 ### 2. 🤖 Which Skill Acts Under the Hood
-The **[`terraform-blueprint-validation`](../.agents/skills/terraform-blueprint-validation/SKILL.md)** skill executes 3 deterministic checks:
+The **[`terraform-blueprint-validation`](../.agents/skills/terraform-blueprint-validation/SKILL.md)** skill executes 4 deterministic checks:
 1. `terraform fmt -check -recursive`
-2. `terraform validate` across root and all 12 child modules
-3. Static security & hygiene assertions (no `allow_unauthenticated = true`, `public_access_prevention = "enforced"`, mandatory WORM retention locks, zero local workstation links)
+2. `terraform validate` across root, all 12 child modules, and examples
+3. Static security & hygiene assertions (no `allow_unauthenticated = true`, `public_access_prevention = "enforced"`, mandatory WORM retention locks, `projectOwners` BigQuery syntax, zero local workstation links)
+4. Offline mocked Terraform unit tests (`terraform test`), complemented on the Go app by `make go-test` (`go vet` + `go test -race`)
 
 ### 3. 👀 What to Observe & 💡 Key Customer Pitch
 - **On screen**: All 3 stages pass (`✅ All checks passed`).
@@ -123,5 +124,5 @@ terraform output
 
 ### 2. 🤖 What Happens Under the Hood
 [`outputs.tf`](../outputs.tf) exports:
-- `cloudrun_service_uri`, `artifact_registry_repository_url` & `rag_bucket_name` ➔ consumed by **`app-rag-comparison`** (`https://rag.<your-domain>.demo.altostrat.com`)
-- `gke_cluster_name`, `gke_get_credentials_command`, `lakehouse_dataset_id`, `kms_crypto_key_id`, `model_armor_template_name` & `workload_identity_pool` ➔ consumed by **`civiclens`** (`https://civiclens.<your-domain>.demo.altostrat.com`)
+- `cloudrun_service_uri`, `cloudrun_https_url`, `cloudrun_lb_backend_service_id`, `artifact_registry_repository_url`, `rag_bucket_name` & `bigquery_vector_table_fqn` ➔ consumed by **`app-rag-comparison`** (`https://rag.<your-domain>.demo.altostrat.com`)
+- `gke_cluster_name`, `gke_get_credentials_command`, `gke_kubernetes_namespace` (`ai-workloads`), `lakehouse_dataset_id`, `kms_crypto_key_id`, `model_armor_template_name`, `agent_engine_staging_bucket_url`, `pt_smoothing_queue_id`, `restricted_dns_zone_name` & `agentic_platform_config` ➔ consumed by **`civiclens`** (`https://civiclens.<your-domain>.demo.altostrat.com`)

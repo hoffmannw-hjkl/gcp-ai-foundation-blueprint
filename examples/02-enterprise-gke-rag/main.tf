@@ -45,18 +45,20 @@ locals {
 module "networking" {
   source = "../../modules/networking"
 
-  project_id                    = var.project_id
-  region                        = var.region
-  network_name                  = "${local.name_prefix}-vpc"
-  subnet_name                   = "${local.name_prefix}-subnet"
-  subnet_cidr                   = "10.10.0.0/20"
-  pods_cidr_name                = "gke-pods"
-  pods_cidr                     = "10.20.0.0/16"
-  services_cidr_name            = "gke-services"
-  services_cidr                 = "10.30.0.0/20"
-  enable_firewall_logs          = true
-  create_iap_firewall_rule      = false
-  enable_private_service_access = true
+  project_id                       = var.project_id
+  region                           = var.region
+  network_name                     = "${local.name_prefix}-vpc"
+  subnet_name                      = "${local.name_prefix}-subnet"
+  subnet_cidr                      = "10.10.0.0/20"
+  pods_cidr_name                   = "gke-pods"
+  pods_cidr                        = "10.20.0.0/16"
+  services_cidr_name               = "gke-services"
+  services_cidr                    = "10.30.0.0/20"
+  enable_firewall_logs             = true
+  nat_log_filter                   = "ALL"
+  create_iap_firewall_rule         = false
+  enable_private_service_access    = true
+  enable_restricted_googleapis_dns = coalesce(var.enable_restricted_googleapis_dns, var.enable_vpc_sc)
 }
 
 module "waf" {
@@ -81,9 +83,12 @@ module "security_kms" {
   region                        = var.region
   keyring_name                  = "${local.name_prefix}-keyring"
   key_name                      = "${local.name_prefix}-cmek"
+  protection_level              = var.kms_protection_level
   enable_artifact_registry_cmek = true
   enable_secret_manager_cmek    = var.enable_ai_governance
   enable_gke_cmek               = true
+  enable_bastion_cmek           = true
+  manage_sibling_service_apis   = false
 }
 
 module "data_ai" {
@@ -117,6 +122,8 @@ module "gke" {
   ]
   enable_cmek                 = var.enable_kms
   kms_key_name                = local.effective_kms_key_name
+  kubernetes_namespace        = var.gke_kubernetes_namespace
+  kubernetes_service_account  = var.gke_kubernetes_service_account
   dataset_id                  = module.data_ai.dataset_id
   rag_bucket_name             = module.data_ai.rag_bucket_name
   artifacts_bucket_name       = module.data_ai.artifacts_bucket_name
@@ -136,19 +143,22 @@ module "bastion" {
   subnet_id                = module.networking.subnet_id
   create_iap_firewall_rule = true
   enable_firewall_logs     = true
+  enable_cmek              = var.enable_kms
+  kms_key_name             = local.effective_kms_key_name
 }
 
 module "observability" {
   source = "../../modules/observability"
 
-  project_id         = var.project_id
-  region             = var.region
-  sink_name          = "${local.name_prefix}-sink"
-  create_log_dataset = true
-  log_dataset_name   = "${replace(local.name_prefix, "-", "_")}_logs"
-  enable_cmek        = var.enable_kms
-  kms_key_name       = local.effective_kms_key_name
-  enable_dashboard   = true
+  project_id                 = var.project_id
+  region                     = var.region
+  sink_name                  = "${local.name_prefix}-sink"
+  create_log_dataset         = true
+  log_dataset_name           = "${replace(local.name_prefix, "-", "_")}_logs"
+  enable_cmek                = var.enable_kms
+  kms_key_name               = local.effective_kms_key_name
+  enable_genai_observability = true
+  enable_dashboard           = true
 }
 
 module "artifact_registry" {

@@ -53,6 +53,76 @@ mock_provider "google" {
       id = "projects/test-ai-project-01/locations/europe-west1/clusters/ai-base-ab12-gke"
     }
   }
+
+  mock_resource "google_compute_instance" {
+    defaults = {
+      id        = "projects/test-ai-project-01/zones/europe-west1-b/instances/ai-base-ab12-bastion"
+      self_link = "https://www.googleapis.com/compute/v1/projects/test-ai-project-01/zones/europe-west1-b/instances/ai-base-ab12-bastion"
+    }
+  }
+
+  mock_resource "google_compute_region_network_endpoint_group" {
+    defaults = {
+      id = "projects/test-ai-project-01/regions/europe-west1/networkEndpointGroups/ai-base-ab12-waf-policy-cloudrun-neg"
+    }
+  }
+
+  mock_resource "google_compute_backend_service" {
+    defaults = {
+      id = "projects/test-ai-project-01/global/backendServices/ai-base-ab12-waf-policy-cloudrun-be"
+    }
+  }
+
+  mock_resource "google_compute_url_map" {
+    defaults = {
+      id = "projects/test-ai-project-01/global/urlMaps/ai-base-ab12-waf-policy-cloudrun-url-map"
+    }
+  }
+
+  mock_resource "google_compute_target_https_proxy" {
+    defaults = {
+      id = "projects/test-ai-project-01/global/targetHttpsProxies/ai-base-ab12-waf-policy-cloudrun-https-proxy"
+    }
+  }
+
+  mock_resource "google_compute_global_forwarding_rule" {
+    defaults = {
+      id = "projects/test-ai-project-01/global/forwardingRules/ai-base-ab12-waf-policy-cloudrun-https-rule"
+    }
+  }
+
+  mock_resource "google_compute_global_address" {
+    defaults = {
+      id = "projects/test-ai-project-01/global/addresses/ai-base-ab12-global-ip"
+    }
+  }
+
+  mock_resource "google_compute_managed_ssl_certificate" {
+    defaults = {
+      id = "projects/test-ai-project-01/global/sslCertificates/ai-base-ab12-ssl-cert"
+    }
+  }
+
+  mock_resource "google_logging_metric" {
+    defaults = {
+      id   = "ai-base-ab12-log-sink_model_armor_blocks"
+      name = "ai-base-ab12-log-sink_model_armor_blocks"
+    }
+  }
+
+  mock_resource "google_cloud_tasks_queue" {
+    defaults = {
+      id   = "projects/test-ai-project-01/locations/europe-west1/queues/ai-base-ab12-pt-smoothing"
+      name = "ai-base-ab12-pt-smoothing"
+    }
+  }
+
+  mock_resource "google_bigquery_table" {
+    defaults = {
+      id       = "projects/test-ai-project-01/datasets/ai_base_ab12_lakehouse/tables/rag_embeddings"
+      table_id = "rag_embeddings"
+    }
+  }
 }
 
 mock_provider "google-beta" {
@@ -60,6 +130,25 @@ mock_provider "google-beta" {
     defaults = {
       email  = "service-123456789012@gcp-sa-mock.iam.gserviceaccount.com"
       member = "serviceAccount:service-123456789012@gcp-sa-mock.iam.gserviceaccount.com"
+    }
+  }
+
+  mock_resource "google_backup_dr_backup_vault" {
+    defaults = {
+      id = "projects/test-ai-project-01/locations/europe-west1/backupVaults/ai-base-ab12-vault-daily"
+    }
+  }
+
+  mock_resource "google_backup_dr_backup_plan" {
+    defaults = {
+      id   = "projects/test-ai-project-01/locations/europe-west1/backupPlans/ai-base-ab12-vm-daily-plan"
+      name = "projects/test-ai-project-01/locations/europe-west1/backupPlans/ai-base-ab12-vm-daily-plan"
+    }
+  }
+
+  mock_resource "google_backup_dr_backup_plan_association" {
+    defaults = {
+      id = "projects/test-ai-project-01/locations/europe-west1/backupPlanAssociations/ai-base-ab12-bastion-daily-bpa"
     }
   }
 }
@@ -109,6 +198,41 @@ run "profile_a_serverless_demo" {
   assert {
     condition     = output.agentic_platform_config.artifact_registry_url != null && output.agentic_platform_config.model_armor_template_name == null
     error_message = "Profile A agentic_platform_config must expose Artifact Registry without Model Armor."
+  }
+
+  assert {
+    condition     = module.networking.private_service_access_enabled == false
+    error_message = "Profile A without GKE must disable Private Service Access (/16 VPC peering) by default."
+  }
+
+  assert {
+    condition     = module.cloudrun[0].cpu_idle == true
+    error_message = "Profile A Cloud Run service must default to cpu_idle = true for request-based FinOps billing."
+  }
+
+  assert {
+    condition     = module.networking.nat_log_filter == "ERRORS_ONLY"
+    error_message = "Profile A must default Cloud NAT logging filter to ERRORS_ONLY."
+  }
+
+  assert {
+    condition     = strcontains(module.observability[0].effective_log_filter, "compute.googleapis.com%2Fvpc_flows")
+    error_message = "Profile A without GKE must exclude VPC flow logs from the BigQuery logging sink filter by default."
+  }
+
+  assert {
+    condition     = output.bigquery_vector_table_id == "rag_embeddings" && output.model_armor_blocks_metric_name != null
+    error_message = "Profile A must provision the rag_embeddings BigQuery vector table and Model Armor log-based metric."
+  }
+
+  assert {
+    condition     = output.agentic_platform_config.recommended_models.reasoning == "gemini-4-argon" && output.agentic_platform_config.recommended_models.fast == "gemini-3.8-flash" && output.agentic_platform_config.recommended_models.embedding == "gemini-embedding-2" && output.agentic_platform_config.vertex_ai_data_residency == "eu"
+    error_message = "Profile A agentic_platform_config must expose active 2026 GA recommended models and default EU data residency."
+  }
+
+  assert {
+    condition     = output.restricted_dns_zone_name == null && module.networking.restricted_googleapis_route_dest_range == null
+    error_message = "Profile A without VPC-SC must disable restricted.googleapis.com private DNS and route by default."
   }
 }
 
@@ -172,6 +296,46 @@ run "profile_b_sovereign_enterprise_cmek_and_governance" {
     condition     = module.artifact_registry[0].immutable_tags_enabled == true
     error_message = "Profile B with deletion_protection = true must enforce immutable_tags on Artifact Registry."
   }
+
+  assert {
+    condition     = module.bastion[0].boot_disk_kms_key_self_link == module.security_kms[0].crypto_key_id
+    error_message = "Profile B with enable_kms = true must wire the CMEK key into the Bastion VM boot disk."
+  }
+
+  assert {
+    condition     = output.vm_backup_plan_id != null && output.bastion_backup_association_id != null
+    error_message = "Profile B with enable_backup_dr = true and enable_bastion = true must provision VM backup plan and Bastion association."
+  }
+
+  assert {
+    condition     = output.gke_kubernetes_namespace == "ai-workloads" && output.gke_kubernetes_service_account == "ai-workload-sa" && output.agentic_platform_config.gke_kubernetes_namespace == "ai-workloads"
+    error_message = "Profile B must align GKE Workload Identity namespace/SA to ai-workloads/ai-workload-sa."
+  }
+
+  assert {
+    condition     = module.observability[0].high_latency_threshold_ms == 15000
+    error_message = "Profile B observability latency alert must default to 15000ms for GenAI workloads."
+  }
+
+  assert {
+    condition     = module.networking.private_service_access_enabled == true
+    error_message = "Profile B with enable_gke = true must enable Private Service Access by default."
+  }
+
+  assert {
+    condition     = output.agent_engine_staging_bucket_url != null && output.pt_smoothing_queue_id != null && output.bigquery_vector_table_id == "rag_embeddings"
+    error_message = "Profile B must provision Agent Engine staging bucket, PT smoothing queue, and rag_embeddings BigQuery vector table."
+  }
+
+  assert {
+    condition     = !strcontains(module.observability[0].effective_log_filter, "compute.googleapis.com%2Fvpc_flows")
+    error_message = "Profile B with enable_gke = true must NOT exclude VPC flow logs from the BigQuery logging sink by default."
+  }
+
+  assert {
+    condition     = output.agentic_platform_config.agent_engine_staging_bucket_url != null && output.agentic_platform_config.pt_smoothing_queue_id != null && output.agentic_platform_config.bigquery_vector_table_id == "rag_embeddings"
+    error_message = "Profile B agentic_platform_config must expose Agent Engine staging bucket, PT smoothing queue, and vector table ID."
+  }
 }
 
 run "waf_allowlist_and_iap_group_member" {
@@ -204,8 +368,13 @@ run "waf_allowlist_and_iap_group_member" {
   }
 
   assert {
-    condition     = module.security_waf[0].iap_accessor_member == "group:ai-admins@example.com"
-    error_message = "IAP accessor member must preserve explicit group: prefix without prepending user:."
+    condition     = module.security_waf[0].iap_accessor_member == "group:ai-admins@example.com" && module.security_waf[0].cloudrun_iap_accessor_member == "group:ai-admins@example.com"
+    error_message = "IAP accessor member must preserve explicit group: prefix and bind at backend-service scope for Cloud Run LB."
+  }
+
+  assert {
+    condition     = output.cloudrun_lb_backend_service_id != null && output.cloudrun_https_url == null && module.security_waf[0].cloudrun_https_forwarding_rule_id == null
+    error_message = "Cloud Run + WAF without domain_name must provision BackendService/NEG/URL Map without HTTPS proxy/forwarding rule."
   }
 }
 
@@ -233,6 +402,7 @@ run "cloudrun_with_waf_enforces_internal_lb_ingress" {
     enable_bastion  = false
     enable_waf      = true
     enable_kms      = true
+    domain_name     = "ai-app.demo.altostrat.com"
     admin_email     = "admin@example.com"
   }
 
@@ -247,8 +417,18 @@ run "cloudrun_with_waf_enforces_internal_lb_ingress" {
   }
 
   assert {
-    condition     = module.security_waf[0].iap_accessor_member == "user:admin@example.com"
-    error_message = "Bare admin_email must be normalized with the user: prefix for IAP access."
+    condition     = module.security_waf[0].iap_accessor_member == "user:admin@example.com" && module.security_waf[0].cloudrun_iap_accessor_member == "user:admin@example.com"
+    error_message = "Bare admin_email must be normalized with the user: prefix and scoped to the Cloud Run backend service for IAP access."
+  }
+
+  assert {
+    condition     = module.security_waf[0].cloudrun_neg_id != null && output.cloudrun_lb_backend_service_id != null && module.security_waf[0].cloudrun_url_map_id != null
+    error_message = "Cloud Run + WAF must provision Serverless NEG, BackendService, and URL Map."
+  }
+
+  assert {
+    condition     = module.security_waf[0].cloudrun_https_forwarding_rule_id != null && output.cloudrun_https_url == "https://ai-app.demo.altostrat.com"
+    error_message = "Cloud Run + WAF with domain_name must provision Target HTTPS Proxy, Global Forwarding Rule, and expose cloudrun_https_url."
   }
 }
 
@@ -309,6 +489,11 @@ run "standard_gke_argolis_profile" {
     condition     = length(google_bigquery_dataset_iam_policy.lakehouse_dataset) == 1
     error_message = "Standard GKE Argolis profile must apply authoritative BigQuery Lakehouse IAM policy."
   }
+
+  assert {
+    condition     = output.cloudrun_lb_backend_service_id == null && module.security_waf[0].cloudrun_iap_accessor_member == null && module.security_waf[0].iap_accessor_member == "user:admin@example.com"
+    error_message = "GKE-only profile with WAF must skip Cloud Run LB and keep web-level IAP accessor binding."
+  }
 }
 
 run "reject_cel_injection_in_excluded_upload_paths" {
@@ -321,5 +506,76 @@ run "reject_cel_injection_in_excluded_upload_paths" {
 
   expect_failures = [
     var.excluded_upload_paths,
+  ]
+}
+
+run "reject_invalid_vertex_ai_data_residency" {
+  command = plan
+
+  variables {
+    project_id               = "test-ai-project-01"
+    vertex_ai_data_residency = "mars-west1"
+  }
+
+  expect_failures = [
+    var.vertex_ai_data_residency,
+  ]
+}
+
+run "vpc_sc_restricted_dns_and_hsm_cmek" {
+  command = apply
+
+  variables {
+    project_id           = "test-ai-project-01"
+    region               = "europe-west1"
+    resource_prefix      = "ai-base"
+    enable_gke           = true
+    enable_cloudrun      = false
+    enable_bastion       = true
+    enable_waf           = true
+    enable_kms           = true
+    kms_protection_level = "HSM"
+    enable_ai_governance = true
+    enable_vpc_sc        = true
+    access_policy_id     = "1234567890"
+    deletion_protection  = true
+  }
+
+  assert {
+    condition     = output.restricted_dns_zone_name == "ai-base-ab12-vpc-restricted-googleapis" && output.vpc_sc_perimeter_name != null
+    error_message = "Enabling VPC-SC must auto-provision the restricted.googleapis.com Private Cloud DNS zone alongside the VPC-SC perimeter."
+  }
+
+  assert {
+    condition     = module.networking.restricted_googleapis_cname_rrdatas == tolist(["restricted.googleapis.com."])
+    error_message = "Private DNS zone must configure *.googleapis.com CNAME pointing to restricted.googleapis.com."
+  }
+
+  assert {
+    condition     = module.networking.restricted_googleapis_a_rrdatas == tolist(["199.36.153.4", "199.36.153.5", "199.36.153.6", "199.36.153.7"])
+    error_message = "Private DNS zone must map restricted.googleapis.com A records to 199.36.153.4..7."
+  }
+
+  assert {
+    condition     = module.networking.restricted_googleapis_route_dest_range == "199.36.153.4/30"
+    error_message = "VPC must provision a custom route for 199.36.153.4/30 when restricted.googleapis.com DNS is enabled."
+  }
+
+  assert {
+    condition     = module.security_kms[0].crypto_key_protection_level == "HSM"
+    error_message = "Setting kms_protection_level = HSM must propagate to google_kms_crypto_key.cmek_key version_template.protection_level."
+  }
+}
+
+run "reject_invalid_kms_protection_level" {
+  command = plan
+
+  variables {
+    project_id           = "test-ai-project-01"
+    kms_protection_level = "INVALID"
+  }
+
+  expect_failures = [
+    var.kms_protection_level,
   ]
 }

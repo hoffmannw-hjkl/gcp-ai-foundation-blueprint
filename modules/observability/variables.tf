@@ -105,3 +105,37 @@ variable "dataset_viewer_members" {
   default     = []
 }
 
+variable "high_latency_threshold_ms" {
+  description = "P95 backend latency threshold in milliseconds for the high-latency Cloud Monitoring alert policy (default 15000ms for GenAI/LLM responses)."
+  type        = number
+  default     = 15000
+
+  validation {
+    condition     = var.high_latency_threshold_ms > 0
+    error_message = "high_latency_threshold_ms must be strictly greater than 0."
+  }
+}
+
+variable "enable_genai_observability" {
+  description = "Enable GenAI observability controls: Vertex AI dashboard widgets, Model Armor log-based metric, and optional Model Armor spike alert policy."
+  type        = bool
+  default     = true
+}
+
+variable "exclude_vpc_flow_logs" {
+  description = "Exclude VPC flow logs from the BigQuery Cloud Logging sink filter to prevent BigQuery ingestion spend spikes in lightweight serverless demos."
+  type        = bool
+  default     = false
+}
+
+variable "model_armor_alert_threshold" {
+  description = "Blocked prompt or response count over a 5-minute window triggering a SecOps Model Armor spike alert."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.model_armor_alert_threshold > 0
+    error_message = "model_armor_alert_threshold must be strictly greater than 0."
+  }
+}
+

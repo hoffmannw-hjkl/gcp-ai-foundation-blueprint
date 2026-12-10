@@ -74,9 +74,9 @@ variable "request_timeout" {
 }
 
 variable "cpu_idle" {
-  description = "Whether CPU is throttled outside request processing (false enables no-cpu-throttling for streaming/background tasks)."
+  description = "Whether CPU is throttled outside request processing (true by default for cost-efficient request-based billing while SSE streaming stays active during open requests with startup_cpu_boost; set false only for background tasks outside requests)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "allow_unauthenticated" {
