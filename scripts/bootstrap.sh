@@ -47,6 +47,9 @@ gcloud services enable \
   accesscontextmanager.googleapis.com \
   dns.googleapis.com \
   cloudtasks.googleapis.com \
+  networkservices.googleapis.com \
+  networksecurity.googleapis.com \
+  dlp.googleapis.com \
   cloudresourcemanager.googleapis.com \
   iam.googleapis.com \
   --project="$PROJECT_ID"

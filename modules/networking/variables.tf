@@ -121,3 +121,43 @@ variable "enable_restricted_googleapis_dns" {
   type        = bool
   default     = false
 }
+
+variable "enable_secure_web_proxy" {
+  description = "Deploy a regional Cloud Secure Web Proxy (SWP) in NEXT_HOP_ROUTING_MODE with an L7 URL allowlist and default-deny egress rule to prevent agentic prompt-injection data exfiltration."
+  type        = bool
+  default     = false
+}
+
+variable "swp_proxy_subnet_cidr" {
+  description = "Dedicated /23 proxy-only subnetwork CIDR range for Cloud Secure Web Proxy (REGIONAL_MANAGED_PROXY)."
+  type        = string
+  default     = "10.10.240.0/23"
+
+  validation {
+    condition     = can(cidrnetmask(var.swp_proxy_subnet_cidr))
+    error_message = "swp_proxy_subnet_cidr must be a valid IPv4 CIDR block (e.g. 10.10.240.0/23)."
+  }
+}
+
+variable "swp_allowed_urls" {
+  description = "Approved L7 outbound URL/domain patterns permitted through Cloud Secure Web Proxy for AI agents and MCP tools."
+  type        = list(string)
+  default = [
+    "googleapis.com/*",
+    "*.googleapis.com/*",
+    "pypi.org/*",
+    "files.pythonhosted.org/*",
+    "github.com/*",
+  ]
+
+  validation {
+    condition     = length(var.swp_allowed_urls) > 0 && alltrue([for u in var.swp_allowed_urls : can(regex("^[a-zA-Z0-9.*:/_-]+$", u))])
+    error_message = "swp_allowed_urls must be a non-empty list of valid URL/domain patterns matching ^[a-zA-Z0-9.*:/_-]+$."
+  }
+}
+
+variable "labels" {
+  description = "Resource labels attached to label-supporting networking resources such as Cloud Secure Web Proxy."
+  type        = map(string)
+  default     = {}
+}

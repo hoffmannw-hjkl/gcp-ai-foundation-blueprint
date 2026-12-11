@@ -248,3 +248,100 @@ resource "google_compute_route" "restricted_googleapis" {
   priority         = 1000
   description      = "Custom VPC route directing restricted.googleapis.com VIPs (199.36.153.4/30) via Google private backbone."
 }
+
+# ------------------------------------------------------------------------------
+# Optional Cloud Secure Web Proxy (SWP) L7 Agent Egress Control
+# ------------------------------------------------------------------------------
+resource "google_project_service" "networkservices" {
+  count                      = var.enable_secure_web_proxy ? 1 : 0
+  project                    = var.project_id
+  service                    = "networkservices.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+resource "google_project_service" "networksecurity" {
+  count                      = var.enable_secure_web_proxy ? 1 : 0
+  project                    = var.project_id
+  service                    = "networksecurity.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
+resource "google_compute_subnetwork" "swp_proxy_only" {
+  count         = var.enable_secure_web_proxy ? 1 : 0
+  name          = "${var.network_name}-swp-proxy-only"
+  project       = var.project_id
+  ip_cidr_range = var.swp_proxy_subnet_cidr
+  region        = var.region
+  network       = google_compute_network.vpc.id
+  purpose       = "REGIONAL_MANAGED_PROXY"
+  role          = "ACTIVE"
+}
+
+resource "google_network_security_url_lists" "agent_egress_allowlist" {
+  count       = var.enable_secure_web_proxy ? 1 : 0
+  name        = "${var.network_name}-ai-egress-allowlist"
+  project     = var.project_id
+  location    = var.region
+  description = "Approved L7 outbound domains for AI agents and MCP tools"
+  values      = var.swp_allowed_urls
+
+  depends_on = [google_project_service.networksecurity]
+}
+
+resource "google_network_security_gateway_security_policy" "swp_policy" {
+  count       = var.enable_secure_web_proxy ? 1 : 0
+  name        = "${var.network_name}-swp-policy"
+  project     = var.project_id
+  location    = var.region
+  description = "Zero-Trust L7 egress policy for AI workloads"
+
+  depends_on = [google_project_service.networksecurity]
+}
+
+resource "google_network_security_gateway_security_policy_rule" "allow_approved_ai_egress" {
+  count                   = var.enable_secure_web_proxy ? 1 : 0
+  name                    = "allow-approved-ai-egress"
+  project                 = var.project_id
+  location                = var.region
+  gateway_security_policy = google_network_security_gateway_security_policy.swp_policy[0].name
+  enabled                 = true
+  priority                = 1000
+  basic_profile           = "ALLOW"
+  session_matcher         = "inUrlList(host(), 'projects/${var.project_id}/locations/${var.region}/urlLists/${google_network_security_url_lists.agent_egress_allowlist[0].name}')"
+}
+
+resource "google_network_security_gateway_security_policy_rule" "deny_all_default" {
+  count                   = var.enable_secure_web_proxy ? 1 : 0
+  name                    = "deny-all-default-egress"
+  project                 = var.project_id
+  location                = var.region
+  gateway_security_policy = google_network_security_gateway_security_policy.swp_policy[0].name
+  enabled                 = true
+  priority                = 65000
+  basic_profile           = "DENY"
+  session_matcher         = "true"
+}
+
+resource "google_network_services_gateway" "swp_gateway" {
+  count                                = var.enable_secure_web_proxy ? 1 : 0
+  name                                 = "${var.network_name}-swp-gateway"
+  project                              = var.project_id
+  location                             = var.region
+  type                                 = "SECURE_WEB_GATEWAY"
+  routing_mode                         = "NEXT_HOP_ROUTING_MODE"
+  ports                                = [443]
+  network                              = google_compute_network.vpc.id
+  subnetwork                           = google_compute_subnetwork.subnet.id
+  gateway_security_policy              = google_network_security_gateway_security_policy.swp_policy[0].id
+  delete_swg_autogen_router_on_destroy = true
+  labels                               = var.labels
+
+  depends_on = [
+    google_project_service.networkservices,
+    google_compute_subnetwork.swp_proxy_only,
+    google_network_security_gateway_security_policy_rule.allow_approved_ai_egress,
+    google_network_security_gateway_security_policy_rule.deny_all_default,
+  ]
+}

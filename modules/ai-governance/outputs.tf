@@ -8,6 +8,21 @@ output "model_armor_template_name" {
   value       = google_model_armor_template.guardrail.name
 }
 
+output "model_armor_floor_setting_name" {
+  description = "Fully qualified resource name of the infra-enforced Model Armor project floor setting (if enable_model_armor_floor_setting is true)."
+  value       = try(google_model_armor_floorsetting.project_floor[0].name, null)
+}
+
+output "model_armor_floor_setting_location" {
+  description = "Location of the infra-enforced Model Armor project floor setting (global when enabled)."
+  value       = try(google_model_armor_floorsetting.project_floor[0].location, null)
+}
+
+output "model_armor_floor_integrated_services" {
+  description = "List of integrated AI services enforced by the Model Armor project floor setting."
+  value       = try(google_model_armor_floorsetting.project_floor[0].integrated_services, [])
+}
+
 output "secret_id" {
   description = "Short identifier of the baseline Secret Manager secret."
   value       = google_secret_manager_secret.ai_app_config.secret_id

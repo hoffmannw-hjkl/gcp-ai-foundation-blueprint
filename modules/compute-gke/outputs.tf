@@ -38,3 +38,13 @@ output "database_encryption_key_name" {
   description = "Cloud KMS CryptoKey ID configured for GKE application-layer secrets encryption (or null if Google-managed)."
   value       = try(google_container_cluster.cluster.database_encryption[0].key_name, null)
 }
+
+output "rag_bucket_iam_role" {
+  description = "Effective IAM role granted to the GKE workload SA on the RAG documents bucket (roles/storage.objectViewer when rag_read_only_mode is true)."
+  value       = try(google_storage_bucket_iam_member.rag_bucket_user[0].role, null)
+}
+
+output "dataset_iam_role" {
+  description = "Effective IAM role granted by this module to the GKE workload SA on the BigQuery dataset (null when managed by an authoritative dataset IAM policy)."
+  value       = try(google_bigquery_dataset_iam_member.dataset_editor[0].role, null)
+}

@@ -67,3 +67,28 @@ output "pt_smoothing_queue_id" {
   description = "Cloud Tasks queue ID for Vertex AI Provisioned Throughput burst smoothing (if enabled)."
   value       = try(module.ai_governance[0].pt_smoothing_queue_id, null)
 }
+
+output "model_armor_floor_setting_name" {
+  description = "Infra-enforced project-level Model Armor floor setting resource name (if enabled)."
+  value       = try(module.ai_governance[0].model_armor_floor_setting_name, null)
+}
+
+output "swp_gateway_id" {
+  description = "Cloud Secure Web Proxy L7 agent egress gateway resource ID (if enable_secure_web_proxy is true)."
+  value       = module.networking.swp_gateway_id
+}
+
+output "ingestion_service_account_email" {
+  description = "Dedicated RAG ingestion and DLP pipeline Service Account email."
+  value       = module.data_ai.ingestion_service_account_email
+}
+
+output "vector_rls_admin_policy_id" {
+  description = "BigQuery Row-Level Access Policy ID for the ingestion pipeline."
+  value       = module.data_ai.vector_rls_admin_policy_id
+}
+
+output "vector_rls_reader_policy_id" {
+  description = "BigQuery Row-Level Access Policy ID for the GKE runtime SA and custom readers."
+  value       = try(google_bigquery_row_access_policy.rag_embeddings_runtime_reader[0].policy_id, null)
+}

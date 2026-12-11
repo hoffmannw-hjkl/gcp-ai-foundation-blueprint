@@ -20,13 +20,27 @@ locals {
   effective_kms_key_name           = var.kms_key_name != "" ? var.kms_key_name : (var.enable_kms ? module.security_kms[0].crypto_key_id : "")
   enable_private_service_access    = var.enable_private_service_access != null ? var.enable_private_service_access : var.enable_gke
   enable_restricted_googleapis_dns = coalesce(var.enable_restricted_googleapis_dns, var.enable_vpc_sc)
+  effective_rag_read_only_mode     = coalesce(var.rag_read_only_mode, var.enable_gke)
+  has_compute_sa                   = var.enable_gke || var.enable_cloudrun
   compute_sa_members = merge(
     var.enable_gke ? { gke = "serviceAccount:${module.gke[0].workload_service_account_email}" } : {},
     var.enable_cloudrun ? { cloudrun = "serviceAccount:${module.cloudrun[0].service_account_email}" } : {}
   )
+  has_lakehouse_editors = var.enable_ingestion_sa || (!local.effective_rag_read_only_mode && local.has_compute_sa)
+  has_lakehouse_viewers = local.effective_rag_read_only_mode && local.has_compute_sa
+  lakehouse_editor_members = distinct(concat(
+    var.enable_ingestion_sa ? ["serviceAccount:${module.data_ai.ingestion_service_account_email}"] : [],
+    !local.effective_rag_read_only_mode ? values(local.compute_sa_members) : []
+  ))
+  lakehouse_viewer_members       = local.effective_rag_read_only_mode ? values(local.compute_sa_members) : []
+  has_vector_rls_runtime_readers = local.has_compute_sa || length(var.vector_rls_reader_grantees) > 0
+  vector_rls_runtime_grantees = distinct(concat(
+    values(local.compute_sa_members),
+    var.vector_rls_reader_grantees
+  ))
 }
 
-# 1. Foundation Networking (VPC, Subnet, Secondary Ranges, Cloud NAT, PSA)
+# 1. Foundation Networking (VPC, Subnet, Secondary Ranges, Cloud NAT, PSA, Optional SWP)
 module "networking" {
   source = "./modules/networking"
 
@@ -45,6 +59,10 @@ module "networking" {
   create_iap_firewall_rule         = false
   enable_private_service_access    = local.enable_private_service_access
   enable_restricted_googleapis_dns = local.enable_restricted_googleapis_dns
+  enable_secure_web_proxy          = var.enable_secure_web_proxy
+  swp_proxy_subnet_cidr            = var.swp_proxy_subnet_cidr
+  swp_allowed_urls                 = var.swp_allowed_urls
+  labels                           = var.labels
 }
 
 # 2. Security & Cloud Armor WAF
@@ -71,22 +89,30 @@ module "security_waf" {
   cloudrun_region            = var.region
 }
 
-# 3. Data & AI Foundation (Vertex AI APIs, BigQuery Lakehouse, GCS RAG Buckets)
+# 3. Data & AI Foundation (Vertex AI APIs, BigQuery Lakehouse, GCS RAG Buckets, Ingestion SA & RLS)
 module "data_ai" {
   source = "./modules/data-ai-foundation"
 
-  project_id                 = var.project_id
-  region                     = var.region
-  dataset_id                 = "${replace(local.name_prefix, "-", "_")}_lakehouse"
-  dataset_friendly_name      = "AI Lakehouse (${local.name_prefix})"
-  delete_contents_on_destroy = var.force_destroy
-  rag_bucket_name            = "${var.project_id}-${local.name_prefix}-rag-docs"
-  artifacts_bucket_name      = "${var.project_id}-${local.name_prefix}-artifacts"
-  force_destroy              = var.force_destroy
-  enable_vector_table        = var.enable_vector_table
-  enable_cmek                = local.enable_cmek
-  kms_key_name               = local.effective_kms_key_name
-  labels                     = var.labels
+  project_id                             = var.project_id
+  region                                 = var.region
+  dataset_id                             = "${replace(local.name_prefix, "-", "_")}_lakehouse"
+  dataset_friendly_name                  = "AI Lakehouse (${local.name_prefix})"
+  delete_contents_on_destroy             = var.force_destroy
+  rag_bucket_name                        = "${var.project_id}-${local.name_prefix}-rag-docs"
+  artifacts_bucket_name                  = "${var.project_id}-${local.name_prefix}-artifacts"
+  force_destroy                          = var.force_destroy
+  enable_vector_table                    = var.enable_vector_table
+  enable_ingestion_sa                    = var.enable_ingestion_sa
+  enable_ingestion_dataset_iam           = !var.restrict_bigquery_default_access
+  enable_gke_ingestion_workload_identity = false
+  gke_kubernetes_namespace               = var.gke_kubernetes_namespace
+  gke_ingestion_service_account          = var.gke_ingestion_service_account
+  enable_vector_rls                      = var.enable_vector_rls
+  enable_vector_rls_reader_policy        = false
+  vector_rls_admin_grantees              = var.vector_rls_admin_grantees
+  enable_cmek                            = local.enable_cmek
+  kms_key_name                           = local.effective_kms_key_name
+  labels                                 = var.labels
 }
 
 # 4. Compute: Private GKE Autopilot (Optional)
@@ -121,6 +147,7 @@ module "gke" {
   enable_dataset_iam          = !var.restrict_bigquery_default_access
   enable_rag_bucket_iam       = true
   enable_artifacts_bucket_iam = true
+  rag_read_only_mode          = local.effective_rag_read_only_mode
 }
 
 # 5. Compute: Serverless Cloud Run (Optional)
@@ -144,9 +171,19 @@ module "cloudrun" {
   enable_dataset_iam          = !var.restrict_bigquery_default_access
   enable_rag_bucket_iam       = true
   enable_artifacts_bucket_iam = true
+  rag_read_only_mode          = local.effective_rag_read_only_mode
   container_image             = "us-docker.pkg.dev/cloudrun/container/hello"
   min_instance_count          = 0
   max_instance_count          = 5
+}
+
+# Dedicated GKE Workload Identity binding for the RAG ingestion SA (ordered after GKE pool creation)
+resource "google_service_account_iam_member" "gke_ingestion_workload_identity" {
+  count              = var.enable_gke && var.enable_ingestion_sa ? 1 : 0
+  service_account_id = module.data_ai.ingestion_service_account_name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[${var.gke_kubernetes_namespace}/${var.gke_ingestion_service_account}]"
+  depends_on         = [module.gke]
 }
 
 # Authoritative BigQuery Lakehouse IAM policy (strips default projectReaders/projectWriters)
@@ -159,10 +196,18 @@ data "google_iam_policy" "lakehouse_dataset" {
   }
 
   dynamic "binding" {
-    for_each = length(local.compute_sa_members) > 0 ? [1] : []
+    for_each = local.has_lakehouse_editors ? [1] : []
     content {
       role    = "roles/bigquery.dataEditor"
-      members = values(local.compute_sa_members)
+      members = local.lakehouse_editor_members
+    }
+  }
+
+  dynamic "binding" {
+    for_each = local.has_lakehouse_viewers ? [1] : []
+    content {
+      role    = "roles/bigquery.dataViewer"
+      members = local.lakehouse_viewer_members
     }
   }
 }
@@ -172,6 +217,17 @@ resource "google_bigquery_dataset_iam_policy" "lakehouse_dataset" {
   project     = var.project_id
   dataset_id  = module.data_ai.dataset_id
   policy_data = data.google_iam_policy.lakehouse_dataset[0].policy_data
+}
+
+# BigQuery Vector Store Row-Level Security (RLS) policy for runtime compute SAs & custom readers (acyclic DAG)
+resource "google_bigquery_row_access_policy" "rag_embeddings_runtime_reader" {
+  count            = var.enable_vector_table && var.enable_vector_rls && local.has_vector_rls_runtime_readers ? 1 : 0
+  project          = var.project_id
+  dataset_id       = module.data_ai.dataset_id
+  table_id         = module.data_ai.vector_table_id
+  policy_id        = "rag_principal_acl_filter"
+  filter_predicate = "SESSION_USER() IN UNNEST(allowed_principals) OR '*' IN UNNEST(allowed_principals)"
+  grantees         = local.vector_rls_runtime_grantees
 }
 
 # 6. Bastion Host (Argolis Compliant: Zero Public IP, SA-Targeted IAP SSH Access)
@@ -295,23 +351,25 @@ module "ai_governance" {
   count  = var.enable_ai_governance ? 1 : 0
   source = "./modules/ai-governance"
 
-  project_id                       = var.project_id
-  region                           = var.region
-  model_armor_template_id          = "${local.name_prefix}-guardrail"
-  secret_id                        = "${local.name_prefix}-app-config"
-  enable_cmek                      = local.enable_cmek
-  kms_key_name                     = local.effective_kms_key_name
-  deletion_protection              = var.deletion_protection
-  force_destroy                    = var.force_destroy
-  secret_accessor_members          = local.compute_sa_members
-  model_armor_user_members         = local.compute_sa_members
-  enable_agent_engine_staging      = var.enable_agent_engine_staging
-  agent_engine_staging_bucket_name = "${var.project_id}-${local.name_prefix}-agent-staging"
-  enable_pt_smoothing_queue        = var.enable_pt_smoothing_queue
-  pt_queue_name                    = "${local.name_prefix}-pt-smoothing"
-  enable_vpc_sc                    = var.enable_vpc_sc
-  access_policy_id                 = var.access_policy_id
-  vpc_sc_perimeter_name            = "${replace(local.name_prefix, "-", "_")}_perimeter"
-  labels                           = var.labels
+  project_id                            = var.project_id
+  region                                = var.region
+  model_armor_template_id               = "${local.name_prefix}-guardrail"
+  enable_model_armor_floor_setting      = var.enable_model_armor_floor_setting
+  model_armor_floor_integrated_services = var.model_armor_floor_integrated_services
+  secret_id                             = "${local.name_prefix}-app-config"
+  enable_cmek                           = local.enable_cmek
+  kms_key_name                          = local.effective_kms_key_name
+  deletion_protection                   = var.deletion_protection
+  force_destroy                         = var.force_destroy
+  secret_accessor_members               = local.compute_sa_members
+  model_armor_user_members              = local.compute_sa_members
+  enable_agent_engine_staging           = var.enable_agent_engine_staging
+  agent_engine_staging_bucket_name      = "${var.project_id}-${local.name_prefix}-agent-staging"
+  enable_pt_smoothing_queue             = var.enable_pt_smoothing_queue
+  pt_queue_name                         = "${local.name_prefix}-pt-smoothing"
+  enable_vpc_sc                         = var.enable_vpc_sc
+  access_policy_id                      = var.access_policy_id
+  vpc_sc_perimeter_name                 = "${replace(local.name_prefix, "-", "_")}_perimeter"
+  labels                                = var.labels
 }
 

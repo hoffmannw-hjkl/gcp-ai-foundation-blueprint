@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-mcp-sandbox
+  namespace: ai-workloads
+  labels:
+    app: agent-mcp-sandbox
+    tier: agent-sandbox
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: agent-mcp-sandbox
+  template:
+    metadata:
+      labels:
+        app: agent-mcp-sandbox
+        tier: agent-sandbox
+    spec:
+      # Isolation noyau en espace utilisateur GKE Autopilot (gVisor) pour l'exécution d'outils MCP et de code généré par agents IA
+      runtimeClassName: gvisor
+      serviceAccountName: ai-workload-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: mcp-sandbox
+        # Remplacez par votre image pré-construite dans Artifact Registry (épinglée par digest sha256)
+        image: europe-west1-docker.pkg.dev/VOTRE_PROJECT_ID/ai-demo-repo/agent-mcp-sandbox@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        imagePullPolicy: Always
+        securityContext:
+          runAsNonRoot: true
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        ports:
+        - name: http
+          containerPort: 8080
+        env:
+        - name: GCP_PROJECT
+          value: "VOTRE_PROJECT_ID"
+        - name: GCP_REGION
+          value: "europe-west1"
+        - name: GEMINI_MODEL
+          value: "gemini-3.8-flash"
+        - name: EMBEDDING_MODEL
+          value: "gemini-embedding-2"
+        - name: BQ_DATASET
+          value: "ai_demo_xxxx_lakehouse"
+        - name: BQ_VECTOR_TABLE
+          value: "rag_embeddings"
+        # Optionnel : décommentez si Cloud Secure Web Proxy (enable_secure_web_proxy = true) est activé
+        # - name: HTTPS_PROXY
+        #   value: "http://<SWP_GATEWAY_IP>:443"
+        volumeMounts:
+        - name: tmp-scratch
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+            ephemeral-storage: "256Mi"
+          limits:
+            cpu: "1"
+            memory: "2Gi"
+            ephemeral-storage: "512Mi"
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 20
+      volumes:
+      - name: tmp-scratch
+        emptyDir:
+          sizeLimit: "128Mi"

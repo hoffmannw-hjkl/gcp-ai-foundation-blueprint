@@ -23,6 +23,21 @@ output "restricted_dns_zone_name" {
   value       = module.networking.restricted_dns_zone_name
 }
 
+output "swp_gateway_id" {
+  description = "Resource ID of the Cloud Secure Web Proxy L7 agent egress gateway (if enable_secure_web_proxy is true)."
+  value       = module.networking.swp_gateway_id
+}
+
+output "swp_gateway_addresses" {
+  description = "Internal IP addresses allocated to the Cloud Secure Web Proxy gateway."
+  value       = module.networking.swp_gateway_addresses
+}
+
+output "swp_url_list_id" {
+  description = "Resource ID of the Cloud Secure Web Proxy approved L7 outbound URL list."
+  value       = module.networking.swp_url_list_id
+}
+
 output "waf_policy_id" {
   description = "Cloud Armor WAF Security Policy full URI."
   value       = try(module.security_waf[0].security_policy_id, null)
@@ -218,6 +233,16 @@ output "model_armor_template_name" {
   value       = try(module.ai_governance[0].model_armor_template_name, null)
 }
 
+output "model_armor_floor_setting_name" {
+  description = "Fully qualified resource name of the infra-enforced project-level Model Armor floor setting (if enable_ai_governance and enable_model_armor_floor_setting are true)."
+  value       = try(module.ai_governance[0].model_armor_floor_setting_name, null)
+}
+
+output "model_armor_floor_integrated_services" {
+  description = "Integrated Google Cloud AI services enforced inline by the Model Armor floor setting."
+  value       = try(module.ai_governance[0].model_armor_floor_integrated_services, [])
+}
+
 output "ai_governance_secret_name" {
   description = "Fully qualified Secret Manager baseline secret resource name (if enable_ai_governance is true)."
   value       = try(module.ai_governance[0].secret_name, null)
@@ -236,6 +261,31 @@ output "bigquery_vector_table_id" {
 output "bigquery_vector_table_fqn" {
   description = "Fully qualified BigQuery table identifier (<project>.<dataset>.<table>) for RAG vector search."
   value       = module.data_ai.vector_table_fqn
+}
+
+output "ingestion_service_account_email" {
+  description = "Email of the dedicated RAG ingestion and DLP pipeline Service Account (if enable_ingestion_sa is true)."
+  value       = module.data_ai.ingestion_service_account_email
+}
+
+output "gke_ingestion_service_account" {
+  description = "Kubernetes ServiceAccount name bound to the dedicated RAG ingestion SA via Workload Identity (if enable_gke and enable_ingestion_sa are true)."
+  value       = var.enable_gke && var.enable_ingestion_sa ? var.gke_ingestion_service_account : null
+}
+
+output "rag_read_only_mode" {
+  description = "Whether inference/agent runtime SAs are restricted to read-only RAG access (roles/bigquery.dataViewer and roles/storage.objectViewer)."
+  value       = local.effective_rag_read_only_mode
+}
+
+output "vector_rls_admin_policy_id" {
+  description = "Policy ID of the unfiltered BigQuery Row-Level Access Policy granted to the RAG ingestion pipeline."
+  value       = module.data_ai.vector_rls_admin_policy_id
+}
+
+output "vector_rls_reader_policy_id" {
+  description = "Policy ID of the allowed_principals BigQuery Row-Level Access Policy enforced on runtime compute SAs and custom readers."
+  value       = try(google_bigquery_row_access_policy.rag_embeddings_runtime_reader[0].policy_id, null)
 }
 
 output "agent_engine_staging_bucket_url" {
@@ -265,16 +315,25 @@ output "agentic_platform_config" {
       fast      = "gemini-3.8-flash"
       embedding = "gemini-embedding-2"
     }
-    lakehouse_dataset_id            = module.data_ai.dataset_id
-    bigquery_vector_table_id        = module.data_ai.vector_table_id
-    rag_bucket_name                 = module.data_ai.rag_bucket_name
-    artifacts_bucket_name           = module.data_ai.artifacts_bucket_name
-    artifact_registry_url           = try(module.artifact_registry[0].repository_url, null)
-    model_armor_template_name       = try(module.ai_governance[0].model_armor_template_name, null)
-    agent_engine_staging_bucket_url = try(module.ai_governance[0].agent_engine_staging_bucket_url, null)
-    pt_smoothing_queue_id           = try(module.ai_governance[0].pt_smoothing_queue_id, null)
-    workload_identity_pool          = "${var.project_id}.svc.id.goog"
-    gke_kubernetes_namespace        = var.enable_gke ? var.gke_kubernetes_namespace : null
-    gke_kubernetes_service_account  = var.enable_gke ? var.gke_kubernetes_service_account : null
+    lakehouse_dataset_id                  = module.data_ai.dataset_id
+    bigquery_vector_table_id              = module.data_ai.vector_table_id
+    rag_bucket_name                       = module.data_ai.rag_bucket_name
+    artifacts_bucket_name                 = module.data_ai.artifacts_bucket_name
+    artifact_registry_url                 = try(module.artifact_registry[0].repository_url, null)
+    model_armor_template_name             = try(module.ai_governance[0].model_armor_template_name, null)
+    model_armor_floor_setting_name        = try(module.ai_governance[0].model_armor_floor_setting_name, null)
+    model_armor_floor_integrated_services = try(module.ai_governance[0].model_armor_floor_integrated_services, [])
+    agent_engine_staging_bucket_url       = try(module.ai_governance[0].agent_engine_staging_bucket_url, null)
+    pt_smoothing_queue_id                 = try(module.ai_governance[0].pt_smoothing_queue_id, null)
+    swp_gateway_id                        = module.networking.swp_gateway_id
+    swp_gateway_addresses                 = module.networking.swp_gateway_addresses
+    swp_url_list_id                       = module.networking.swp_url_list_id
+    ingestion_service_account_email       = module.data_ai.ingestion_service_account_email
+    rag_read_only_mode                    = local.effective_rag_read_only_mode
+    vector_rls_enabled                    = var.enable_vector_table && var.enable_vector_rls
+    workload_identity_pool                = "${var.project_id}.svc.id.goog"
+    gke_kubernetes_namespace              = var.enable_gke ? var.gke_kubernetes_namespace : null
+    gke_kubernetes_service_account        = var.enable_gke ? var.gke_kubernetes_service_account : null
+    gke_ingestion_service_account         = var.enable_gke && var.enable_ingestion_sa ? var.gke_ingestion_service_account : null
   }
 }

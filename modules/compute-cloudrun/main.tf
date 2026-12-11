@@ -52,12 +52,12 @@ resource "google_project_iam_member" "aiplatform_user" {
   member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
-# BigQuery: strictly dataset-scoped when provided (never project-wide to protect audit log datasets)
+# BigQuery: strictly dataset-scoped when provided (dataViewer in rag_read_only_mode, dataEditor otherwise)
 resource "google_bigquery_dataset_iam_member" "dataset_editor" {
   count      = local.has_dataset ? 1 : 0
   project    = var.project_id
   dataset_id = var.dataset_id
-  role       = "roles/bigquery.dataEditor"
+  role       = var.rag_read_only_mode ? "roles/bigquery.dataViewer" : "roles/bigquery.dataEditor"
   member     = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
@@ -67,11 +67,11 @@ resource "google_project_iam_member" "bigquery_job_user" {
   member  = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 
-# Cloud Storage: strictly bucket-scoped when provided (never project-wide to protect tfstate buckets)
+# Cloud Storage: strictly bucket-scoped when provided (objectViewer in rag_read_only_mode to prevent RAG poisoning)
 resource "google_storage_bucket_iam_member" "rag_bucket_user" {
   count  = local.has_rag_bucket ? 1 : 0
   bucket = var.rag_bucket_name
-  role   = "roles/storage.objectUser"
+  role   = var.rag_read_only_mode ? "roles/storage.objectViewer" : "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.cloudrun_sa.email}"
 }
 

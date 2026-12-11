@@ -48,6 +48,23 @@ variable "model_armor_enforcement_type" {
   }
 }
 
+variable "enable_model_armor_floor_setting" {
+  description = "Enforce Model Armor baseline floor settings inline at project level across Vertex AI and Google MCP servers regardless of application code."
+  type        = bool
+  default     = true
+}
+
+variable "model_armor_floor_integrated_services" {
+  description = "List of Google Cloud AI services covered by project-level Model Armor floor settings (AI_PLATFORM and/or GOOGLE_MCP_SERVER)."
+  type        = list(string)
+  default     = ["AI_PLATFORM", "GOOGLE_MCP_SERVER"]
+
+  validation {
+    condition     = length(var.model_armor_floor_integrated_services) > 0 && alltrue([for s in var.model_armor_floor_integrated_services : contains(["AI_PLATFORM", "GOOGLE_MCP_SERVER"], s)])
+    error_message = "model_armor_floor_integrated_services must be a non-empty list containing only AI_PLATFORM and/or GOOGLE_MCP_SERVER."
+  }
+}
+
 variable "secret_id" {
   description = "Identifier of the baseline Secret Manager secret for AI application configuration."
   type        = string

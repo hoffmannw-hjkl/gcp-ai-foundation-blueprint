@@ -51,6 +51,10 @@ enable_backup_dr                 = false
 enable_artifact_registry         = true
 enable_kms                       = false
 enable_ai_governance             = false
+enable_model_armor_floor_setting = true # Appliqué lorsque enable_ai_governance = true (AI_PLATFORM + GOOGLE_MCP_SERVER)
+enable_secure_web_proxy          = false
+rag_read_only_mode               = null # Auto: false en Profil A serverless (upload interactif), true en Profil B GKE
+enable_vector_rls                = true
 enable_vpc_sc                    = false
 enable_restricted_googleapis_dns = null # Auto-activé uniquement si enable_vpc_sc = true
 deletion_protection              = false
@@ -77,10 +81,18 @@ force_destroy                    = true
 # enable_artifact_registry         = true
 # enable_kms                       = true
 # kms_protection_level             = "SOFTWARE" # Passer à "HSM" (FIPS 140-2 Level 3) en secteur régulé — note FinOps : surcoût par version de clé HSM (~1 $/mois + opérations HSM)
-# enable_ai_governance             = true
-# enable_agent_engine_staging      = true  # Bucket GCS staging CMEK pour Vertex AI Agent Engine / ADK
-# enable_pt_smoothing_queue        = true  # File Cloud Tasks de lissage Provisioned Throughput Vertex AI
-# enable_vpc_sc                    = false # Passer à true avec access_policy_id renseigné (droits Org Admin)
+# enable_ai_governance                  = true
+# enable_model_armor_floor_setting      = true # Garde-fou Model Armor inline au niveau projet (Vertex AI + Google MCP)
+# model_armor_floor_integrated_services = ["AI_PLATFORM", "GOOGLE_MCP_SERVER"]
+# enable_agent_engine_staging           = true  # Bucket GCS staging CMEK pour Vertex AI Agent Engine / ADK
+# enable_pt_smoothing_queue             = true  # File Cloud Tasks de lissage Provisioned Throughput Vertex AI
+# enable_secure_web_proxy               = false # Passer à true pour activer le filtrage L7 egress agents (URL allowlist + default DENY)
+# swp_proxy_subnet_cidr                 = "10.10.240.0/23"
+# swp_allowed_urls                      = ["googleapis.com/*", "*.googleapis.com/*", "pypi.org/*", "files.pythonhosted.org/*", "github.com/*"]
+# rag_read_only_mode                    = null  # Auto-activé à true dès que enable_gke = true (SA inférence en lecture seule, ingestion séparée)
+# enable_vector_rls                     = true  # Row-Level Security BigQuery sur allowed_principals (table rag_embeddings)
+# vector_rls_reader_grantees            = []    # Grantees IAM additionnels soumis au filtre RLS (ex: ["group:ai-analysts@example.com"])
+# enable_vpc_sc                         = false # Passer à true avec access_policy_id renseigné (droits Org Admin)
 # enable_restricted_googleapis_dns = null  # Auto-activé dès que enable_vpc_sc = true (Zone DNS privée googleapis.com -> 199.36.153.4/30 + route VPC)
 # deletion_protection              = true
 # force_destroy                    = false
@@ -95,6 +107,10 @@ allowed_ip_ranges     = []                         # Allowlist CIDR Cloud Armor 
 excluded_upload_paths = ["/api/documents/upload"]  # Chemins POST exacts exclus de l'inspection OWASP body (upload PDF)
 kms_key_name          = ""                         # Clé Cloud KMS (CMEK) existante optionnelle (sinon créée si enable_kms = true)
 access_policy_id      = ""                         # ID numérique Access Context Manager pour VPC-SC (laisser vide en sandbox Argolis)
+model_armor_floor_integrated_services = ["AI_PLATFORM", "GOOGLE_MCP_SERVER"] # Services couverts par le floor setting Model Armor
+swp_proxy_subnet_cidr = "10.10.240.0/23"           # Sous-réseau REGIONAL_MANAGED_PROXY dédié à Cloud Secure Web Proxy
+swp_allowed_urls      = ["googleapis.com/*", "*.googleapis.com/*", "pypi.org/*", "files.pythonhosted.org/*", "github.com/*"]
+vector_rls_reader_grantees = []                    # Principaux IAM additionnels filtrés par BigQuery RLS (allowed_principals)
 
 # ------------------------------------------------------------------------------
 # 4. Observabilité, Alerting SRE & FinOps (Optionnel)
