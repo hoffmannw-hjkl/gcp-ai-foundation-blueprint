@@ -125,7 +125,7 @@ func TestSearchLexicalVsHybridRAG(t *testing.T) {
 		t.Fatalf("expected 0 lexical matches for semantic-only query, got %d (%+v)", len(lexical), lexical)
 	}
 
-	hybrid, engine := state.searchHybridRAG(context.Background(), semanticQuery)
+	hybrid, engine := state.searchHybridRAG(context.Background(), semanticQuery, "")
 	if engine != "vertex_embeddings_hybrid" {
 		t.Fatalf("expected retrieval engine vertex_embeddings_hybrid, got %q", engine)
 	}
@@ -268,17 +268,55 @@ func TestBigQueryInsertAndVectorSearch(t *testing.T) {
 	t.Parallel()
 
 	var sawInsert, sawQuery bool
+	var capturedInsertPrincipals []string
+	var capturedQuerySQL string
+	var capturedCallerParam string
+
 	bqSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/tables/rag_embeddings/insertAll"):
 			sawInsert = true
+			var insReq struct {
+				Rows []struct {
+					JSON struct {
+						AllowedPrincipals []string `json:"allowed_principals"`
+					} `json:"json"`
+				} `json:"rows"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&insReq); err != nil || len(insReq.Rows) == 0 {
+				http.Error(w, "invalid insertAll payload", http.StatusBadRequest)
+				return
+			}
+			capturedInsertPrincipals = insReq.Rows[0].JSON.AllowedPrincipals
 			_, _ = w.Write([]byte(`{}`))
 		case strings.HasSuffix(r.URL.Path, "/queries"):
 			sawQuery = true
-			body, _ := io.ReadAll(r.Body)
-			if !strings.Contains(string(body), "VECTOR_SEARCH") {
-				http.Error(w, "missing VECTOR_SEARCH", http.StatusBadRequest)
+			var qReq struct {
+				Query           string `json:"query"`
+				ParameterMode   string `json:"parameterMode"`
+				QueryParameters []struct {
+					Name          string `json:"name"`
+					ParameterType struct {
+						Type string `json:"type"`
+					} `json:"parameterType"`
+					ParameterValue struct {
+						Value string `json:"value"`
+					} `json:"parameterValue"`
+				} `json:"queryParameters"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&qReq); err != nil {
+				http.Error(w, "invalid query payload", http.StatusBadRequest)
+				return
+			}
+			capturedQuerySQL = qReq.Query
+			for _, p := range qReq.QueryParameters {
+				if p.Name == "caller_email" && p.ParameterType.Type == "STRING" {
+					capturedCallerParam = p.ParameterValue.Value
+				}
+			}
+			if !strings.Contains(qReq.Query, "VECTOR_SEARCH") || !strings.Contains(qReq.Query, "UNNEST(allowed_principals)") {
+				http.Error(w, "missing VECTOR_SEARCH or allowed_principals filter", http.StatusBadRequest)
 				return
 			}
 			_, _ = w.Write([]byte(`{
@@ -314,15 +352,81 @@ func TestBigQueryInsertAndVectorSearch(t *testing.T) {
 	if err := state.insertDocumentToBigQuery(context.Background(), "test-token", doc); err != nil {
 		t.Fatalf("insertDocumentToBigQuery failed: %v", err)
 	}
-	chunks, err := state.searchBigQueryVector(context.Background(), "test-token", []float64{0.5, 0.5})
+	if len(capturedInsertPrincipals) != 1 || capturedInsertPrincipals[0] != "*" {
+		t.Fatalf("expected default allowed_principals=['*'] in insertAll, got %v", capturedInsertPrincipals)
+	}
+
+	privateDoc := doc
+	privateDoc.ID = "doc-bq-private"
+	privateDoc.AllowedPrincipals = []string{"alice@example.com"}
+	if err := state.insertDocumentToBigQuery(context.Background(), "test-token", privateDoc); err != nil {
+		t.Fatalf("insertDocumentToBigQuery private doc failed: %v", err)
+	}
+	if len(capturedInsertPrincipals) != 1 || capturedInsertPrincipals[0] != "alice@example.com" {
+		t.Fatalf("expected private allowed_principals=['alice@example.com'] in insertAll, got %v", capturedInsertPrincipals)
+	}
+
+	chunks, err := state.searchBigQueryVector(context.Background(), "test-token", []float64{0.5, 0.5}, "Alice@Example.com")
 	if err != nil {
 		t.Fatalf("searchBigQueryVector failed: %v", err)
 	}
 	if !sawInsert || !sawQuery {
 		t.Fatalf("expected both insertAll and queries calls (insert=%v, query=%v)", sawInsert, sawQuery)
 	}
+	if capturedCallerParam != "alice@example.com" {
+		t.Fatalf("expected normalized @caller_email='alice@example.com', got %q", capturedCallerParam)
+	}
+	if !strings.Contains(capturedQuerySQL, "@caller_email IN UNNEST(allowed_principals)") {
+		t.Fatalf("expected SQL to filter by @caller_email IN UNNEST(allowed_principals), got %q", capturedQuerySQL)
+	}
 	if len(chunks) != 1 || chunks[0].DocumentTitle != "BQ Vector Doc" || math.Abs(chunks[0].Score-0.88) > 1e-6 {
 		t.Fatalf("unexpected BigQuery vector search chunks: %+v", chunks)
+	}
+}
+
+func TestPrincipalACLUploadAndRetrievalFiltering(t *testing.T) {
+	t.Parallel()
+
+	state := &ServerState{
+		projectID:       "test-ai-project-01",
+		region:          "europe-west1",
+		ragBucket:       "test-rag-bucket",
+		documents:       defaultDocuments(),
+		indexSem:        make(chan struct{}, 2),
+		disableMetadata: true,
+	}
+
+	// Upload a private document as alice@example.com
+	body := `{"title":"Secret Board Memo","content":"Confidential merger alpha-protocol details.","private":true}`
+	req := httptest.NewRequest(http.MethodPost, "/api/documents/upload", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Goog-Authenticated-User-Email", "accounts.google.com:alice@example.com")
+	rec := httptest.NewRecorder()
+	state.handleUpload(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200 on upload, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var uploaded Document
+	if err := json.Unmarshal(rec.Body.Bytes(), &uploaded); err != nil {
+		t.Fatalf("invalid upload response JSON: %v", err)
+	}
+	if len(uploaded.AllowedPrincipals) != 1 || uploaded.AllowedPrincipals[0] != "alice@example.com" {
+		t.Fatalf("expected private upload allowed_principals=['alice@example.com'], got %v", uploaded.AllowedPrincipals)
+	}
+
+	// Alice can retrieve her private document
+	aliceChunks := state.searchLexicalForPrincipal("alpha-protocol merger", "alice@example.com")
+	if len(aliceChunks) != 1 || aliceChunks[0].DocumentTitle != "Secret Board Memo" {
+		t.Fatalf("expected alice to retrieve her private doc, got %+v", aliceChunks)
+	}
+
+	// Bob and anonymous callers must NOT see Alice's private document
+	if bobChunks := state.searchLexicalForPrincipal("alpha-protocol merger", "bob@example.com"); len(bobChunks) != 0 {
+		t.Fatalf("expected bob to be blocked from alice's private doc, got %+v", bobChunks)
+	}
+	if anonChunks := state.searchLexicalForPrincipal("alpha-protocol merger", ""); len(anonChunks) != 0 {
+		t.Fatalf("expected anonymous caller to be blocked from alice's private doc, got %+v", anonChunks)
 	}
 }
 

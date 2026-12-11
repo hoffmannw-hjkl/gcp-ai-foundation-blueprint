@@ -53,14 +53,15 @@ var (
 )
 
 type Document struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Source    string    `json:"source"`
-	Status    string    `json:"status"` // "ready", "indexing"
-	Content   string    `json:"content"`
-	Snippet   string    `json:"snippet"`
-	Embedding []float64 `json:"embedding,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID                string    `json:"id"`
+	Title             string    `json:"title"`
+	Source            string    `json:"source"`
+	Status            string    `json:"status"` // "ready", "indexing"
+	Content           string    `json:"content"`
+	Snippet           string    `json:"snippet"`
+	Embedding         []float64 `json:"embedding,omitempty"`
+	AllowedPrincipals []string  `json:"allowed_principals,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type SearchChunk struct {
@@ -120,31 +121,34 @@ type ServerState struct {
 func defaultDocuments() []Document {
 	return []Document{
 		{
-			ID:        "doc-1",
-			Title:     "Google Cloud Architecture - Elevate & Spark Standards",
-			Source:    "gs://internal-docs/elevate-guide.pdf",
-			Status:    "ready",
-			Content:   "Le programme Elevate & Spark impose une architecture sécurisée sans adresses IP publiques sur les machines de calcul. Les sorties Internet sont déléguées à un Cloud NAT. L'exposition externe requiert impérativement Cloud Armor WAF avec le jeu de règles OWASP Top 10 et du Rate Limiting.",
-			Snippet:   "Architecture sécurisée sans adresses IP publiques. Sorties Internet via Cloud NAT et exposition avec Cloud Armor WAF...",
-			CreatedAt: time.Now().Add(-2 * time.Hour),
+			ID:                "doc-1",
+			Title:             "Google Cloud Architecture - Elevate & Spark Standards",
+			Source:            "gs://internal-docs/elevate-guide.pdf",
+			Status:            "ready",
+			Content:           "Le programme Elevate & Spark impose une architecture sécurisée sans adresses IP publiques sur les machines de calcul. Les sorties Internet sont déléguées à un Cloud NAT. L'exposition externe requiert impérativement Cloud Armor WAF avec le jeu de règles OWASP Top 10 et du Rate Limiting.",
+			Snippet:           "Architecture sécurisée sans adresses IP publiques. Sorties Internet via Cloud NAT et exposition avec Cloud Armor WAF...",
+			AllowedPrincipals: []string{"*"},
+			CreatedAt:         time.Now().Add(-2 * time.Hour),
 		},
 		{
-			ID:        "doc-2",
-			Title:     "FinOps & Budget Alerting Policy",
-			Source:    "gs://internal-docs/finops-policy-2026.pdf",
-			Status:    "ready",
-			Content:   "Toutes les démonstrations doivent déclarer un budget plafonné via l'API Cloud Billing Budget. Les seuils d'alerte configurés sont 50%, 75%, 90% et 100% de la consommation réelle ainsi que 100% de la projection prévisionnelle. La notification s'effectue par email via Cloud Monitoring.",
-			Snippet:   "Budget plafonné via Cloud Billing Budget avec seuils d'alerte à 50%, 75%, 90% et 100%...",
-			CreatedAt: time.Now().Add(-1 * time.Hour),
+			ID:                "doc-2",
+			Title:             "FinOps & Budget Alerting Policy",
+			Source:            "gs://internal-docs/finops-policy-2026.pdf",
+			Status:            "ready",
+			Content:           "Toutes les démonstrations doivent déclarer un budget plafonné via l'API Cloud Billing Budget. Les seuils d'alerte configurés sont 50%, 75%, 90% et 100% de la consommation réelle ainsi que 100% de la projection prévisionnelle. La notification s'effectue par email via Cloud Monitoring.",
+			Snippet:           "Budget plafonné via Cloud Billing Budget avec seuils d'alerte à 50%, 75%, 90% et 100%...",
+			AllowedPrincipals: []string{"*"},
+			CreatedAt:         time.Now().Add(-1 * time.Hour),
 		},
 		{
-			ID:        "doc-3",
-			Title:     "Résilience SRE - BigQuery Schema Drift",
-			Source:    "https://cloud.google.com/architecture/sre-logging-best-practices",
-			Status:    "ready",
-			Content:   "L'exportation de journaux Kubernetes vers BigQuery nécessite des filtres stricts d'exclusion pour éliminer les champs polymorphes tels que jsonPayload.address qui provoquent l'erreur table_invalid_schema. Les pods de kube-system doivent être filtrés.",
-			Snippet:   "Filtres d'exclusion stricts pour éliminer jsonPayload.address et éviter l'erreur table_invalid_schema...",
-			CreatedAt: time.Now().Add(-30 * time.Minute),
+			ID:                "doc-3",
+			Title:             "Résilience SRE - BigQuery Schema Drift",
+			Source:            "https://cloud.google.com/architecture/sre-logging-best-practices",
+			Status:            "ready",
+			Content:           "L'exportation de journaux Kubernetes vers BigQuery nécessite des filtres stricts d'exclusion pour éliminer les champs polymorphes tels que jsonPayload.address qui provoquent l'erreur table_invalid_schema. Les pods de kube-system doivent être filtrés.",
+			Snippet:           "Filtres d'exclusion stricts pour éliminer jsonPayload.address et éviter l'erreur table_invalid_schema...",
+			AllowedPrincipals: []string{"*"},
+			CreatedAt:         time.Now().Add(-30 * time.Minute),
 		},
 	}
 }
@@ -312,44 +316,118 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func (s *ServerState) verifyWriteAuth(r *http.Request) error {
+func parseIAPEmailHeader(val string) string {
+	email := strings.TrimSpace(val)
+	if idx := strings.LastIndex(email, ":"); idx >= 0 {
+		email = strings.TrimSpace(email[idx+1:])
+	}
+	return strings.ToLower(email)
+}
+
+func sanitizePrincipals(raw []string) []string {
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, p := range raw {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if p == "" || len(p) > 254 {
+			continue
+		}
+		if _, exists := seen[p]; exists {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+		if len(out) >= 50 {
+			break
+		}
+	}
+	return out
+}
+
+func effectiveAllowedPrincipals(doc Document) []string {
+	if cleaned := sanitizePrincipals(doc.AllowedPrincipals); len(cleaned) > 0 {
+		return cleaned
+	}
+	return []string{"*"}
+}
+
+func resolveAllowedPrincipals(callerEmail string, private bool, explicit []string) []string {
+	if cleaned := sanitizePrincipals(explicit); len(cleaned) > 0 {
+		return cleaned
+	}
+	caller := strings.ToLower(strings.TrimSpace(callerEmail))
+	if private && caller != "" {
+		return []string{caller}
+	}
+	return []string{"*"}
+}
+
+func docVisibleToPrincipal(doc Document, callerEmail string) bool {
+	caller := strings.ToLower(strings.TrimSpace(callerEmail))
+	for _, p := range effectiveAllowedPrincipals(doc) {
+		if p == "*" {
+			return true
+		}
+		if caller != "" && strings.EqualFold(p, caller) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *ServerState) resolveCallerEmail(r *http.Request) string {
+	if s.iapAudience != "" {
+		assertion := strings.TrimSpace(r.Header.Get("X-Goog-IAP-JWT-Assertion"))
+		if assertion == "" {
+			return ""
+		}
+		email, err := s.verifyIAPJWT(r.Context(), assertion)
+		if err != nil {
+			return ""
+		}
+		return email
+	}
+	return parseIAPEmailHeader(r.Header.Get("X-Goog-Authenticated-User-Email"))
+}
+
+func (s *ServerState) verifyWriteAuth(r *http.Request) (string, error) {
 	if !s.requireIAPAuth {
-		return nil
+		return s.resolveCallerEmail(r), nil
 	}
 	if s.iapAudience == "" {
-		return errors.New("IAP_AUDIENCE manquant alors que l'authentification IAP est exigée")
+		return "", errors.New("IAP_AUDIENCE manquant alors que l'authentification IAP est exigée")
 	}
 	assertion := strings.TrimSpace(r.Header.Get("X-Goog-IAP-JWT-Assertion"))
 	if assertion == "" {
-		return errors.New("en-tête X-Goog-IAP-JWT-Assertion manquant")
+		return "", errors.New("en-tête X-Goog-IAP-JWT-Assertion manquant")
 	}
 	return s.verifyIAPJWT(r.Context(), assertion)
 }
 
-func (s *ServerState) verifyIAPJWT(ctx context.Context, token string) error {
+func (s *ServerState) verifyIAPJWT(ctx context.Context, token string) (string, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return errors.New("format JWT IAP invalide")
+		return "", errors.New("format JWT IAP invalide")
 	}
 
 	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return errors.New("en-tête JWT IAP illisible")
+		return "", errors.New("en-tête JWT IAP illisible")
 	}
 	var hdr struct {
 		Alg string `json:"alg"`
 		Kid string `json:"kid"`
 	}
 	if err := json.Unmarshal(headerBytes, &hdr); err != nil {
-		return errors.New("en-tête JWT IAP invalide")
+		return "", errors.New("en-tête JWT IAP invalide")
 	}
 	if hdr.Alg != "ES256" || hdr.Kid == "" {
-		return errors.New("algorithme ou kid JWT IAP non autorisé")
+		return "", errors.New("algorithme ou kid JWT IAP non autorisé")
 	}
 
 	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return errors.New("payload JWT IAP illisible")
+		return "", errors.New("payload JWT IAP illisible")
 	}
 	var claims struct {
 		Iss   string `json:"iss"`
@@ -360,35 +438,35 @@ func (s *ServerState) verifyIAPJWT(ctx context.Context, token string) error {
 		Iat   int64  `json:"iat"`
 	}
 	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
-		return errors.New("claims JWT IAP invalides")
+		return "", errors.New("claims JWT IAP invalides")
 	}
 	now := time.Now().Unix()
 	if claims.Iss != iapIssuer || claims.Aud != s.iapAudience {
-		return errors.New("émetteur ou audience JWT IAP invalide")
+		return "", errors.New("émetteur ou audience JWT IAP invalide")
 	}
 	if claims.Exp <= now-30 || claims.Iat > now+30 {
-		return errors.New("jeton JWT IAP expiré ou futur")
+		return "", errors.New("jeton JWT IAP expiré ou futur")
 	}
 	if claims.Sub == "" && claims.Email == "" {
-		return errors.New("identité JWT IAP manquante")
+		return "", errors.New("identité JWT IAP manquante")
 	}
 
 	pubKey, err := s.getIAPKey(ctx, hdr.Kid)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	sigBytes, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil || len(sigBytes) != 64 {
-		return errors.New("signature ES256 JWT IAP invalide")
+		return "", errors.New("signature ES256 JWT IAP invalide")
 	}
 	rInt := new(big.Int).SetBytes(sigBytes[:32])
 	sInt := new(big.Int).SetBytes(sigBytes[32:])
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if !ecdsa.Verify(pubKey, digest[:], rInt, sInt) {
-		return errors.New("vérification cryptographique JWT IAP échouée")
+		return "", errors.New("vérification cryptographique JWT IAP échouée")
 	}
-	return nil
+	return strings.ToLower(strings.TrimSpace(claims.Email)), nil
 }
 
 func (s *ServerState) getIAPKey(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
@@ -656,13 +734,14 @@ func (s *ServerState) insertDocumentToBigQuery(ctx context.Context, token string
 		s.getBigQueryBaseURL(), url.PathEscape(s.projectID), url.PathEscape(s.bqDataset), url.PathEscape(table))
 
 	row := map[string]any{
-		"doc_id":     doc.ID,
-		"chunk_id":   doc.ID + "-chunk-0",
-		"title":      doc.Title,
-		"source_uri": doc.Source,
-		"content":    doc.Content,
-		"embedding":  doc.Embedding,
-		"created_at": doc.CreatedAt.UTC().Format(time.RFC3339),
+		"doc_id":             doc.ID,
+		"chunk_id":           doc.ID + "-chunk-0",
+		"title":              doc.Title,
+		"source_uri":         doc.Source,
+		"content":            doc.Content,
+		"embedding":          doc.Embedding,
+		"allowed_principals": effectiveAllowedPrincipals(doc),
+		"created_at":         doc.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	payload := map[string]any{
 		"rows": []map[string]any{
@@ -708,7 +787,7 @@ func (s *ServerState) insertDocumentToBigQuery(ctx context.Context, token string
 	return nil
 }
 
-func (s *ServerState) searchBigQueryVector(ctx context.Context, token string, queryVec []float64) ([]SearchChunk, error) {
+func (s *ServerState) searchBigQueryVector(ctx context.Context, token string, queryVec []float64, callerEmail string) ([]SearchChunk, error) {
 	if s.bqDataset == "" || token == "" || len(queryVec) == 0 {
 		return nil, errors.New("BigQuery VECTOR_SEARCH non configuré")
 	}
@@ -727,7 +806,10 @@ func (s *ServerState) searchBigQueryVector(ctx context.Context, token string, qu
 
 	sqlQuery := fmt.Sprintf(
 		"SELECT base.title, base.source_uri, base.content, distance "+
-			"FROM VECTOR_SEARCH(TABLE `%s.%s.%s`, 'embedding', (SELECT @query_embedding AS embedding), top_k => %d, distance_type => 'COSINE') "+
+			"FROM VECTOR_SEARCH("+
+			"(SELECT doc_id, chunk_id, title, source_uri, content, embedding FROM `%s.%s.%s` "+
+			"WHERE '*' IN UNNEST(allowed_principals) OR (@caller_email != '' AND @caller_email IN UNNEST(allowed_principals))), "+
+			"'embedding', (SELECT @query_embedding AS embedding), top_k => %d, distance_type => 'COSINE') "+
 			"ORDER BY distance ASC",
 		s.projectID, s.bqDataset, table, topKResults,
 	)
@@ -746,6 +828,15 @@ func (s *ServerState) searchBigQueryVector(ctx context.Context, token string, qu
 				},
 				"parameterValue": map[string]any{
 					"arrayValues": arrayValues,
+				},
+			},
+			{
+				"name": "caller_email",
+				"parameterType": map[string]any{
+					"type": "STRING",
+				},
+				"parameterValue": map[string]any{
+					"value": strings.ToLower(strings.TrimSpace(callerEmail)),
 				},
 			},
 		},
@@ -820,17 +911,24 @@ func (s *ServerState) searchBigQueryVector(ctx context.Context, token string, qu
 // HTTP Handlers
 // ------------------------------------------------------------------------------
 
-// Handler Documents : liste des documents indexés
+// Handler Documents : liste des documents indexés visibles par le principal appelant
 func (s *ServerState) handleDocuments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Méthode non autorisée", http.StatusMethodNotAllowed)
 		return
 	}
+	callerEmail := s.resolveCallerEmail(r)
 	s.mu.RLock()
-	defer s.mu.RUnlock()
+	visible := make([]Document, 0, len(s.documents))
+	for _, doc := range s.documents {
+		if docVisibleToPrincipal(doc, callerEmail) {
+			visible = append(visible, doc)
+		}
+	}
+	s.mu.RUnlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(s.documents)
+	_ = json.NewEncoder(w).Encode(visible)
 }
 
 // Handler Upload : ajout de document (fichier uploadé, texte ou URL) à la volée
@@ -840,13 +938,16 @@ func (s *ServerState) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.verifyWriteAuth(r); err != nil {
+	callerEmail, err := s.verifyWriteAuth(r)
+	if err != nil {
 		log.Printf("Refus d'authentification upload: %v", err)
 		http.Error(w, "Authentification IAP requise", http.StatusUnauthorized)
 		return
 	}
 
 	var title, source, content string
+	var privateDoc bool
+	var explicitPrincipals []string
 
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
@@ -890,12 +991,18 @@ func (s *ServerState) handleUpload(w http.ResponseWriter, r *http.Request) {
 		if customContent := r.FormValue("content"); customContent != "" {
 			content = customContent
 		}
+		privateDoc = strings.EqualFold(strings.TrimSpace(r.FormValue("private")), "true")
+		if rawPrincipals := strings.TrimSpace(r.FormValue("allowed_principals")); rawPrincipals != "" {
+			explicitPrincipals = strings.Split(rawPrincipals, ",")
+		}
 	} else {
 		r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
 		var req struct {
-			Title   string `json:"title"`
-			Source  string `json:"source"`
-			Content string `json:"content"`
+			Title             string   `json:"title"`
+			Source            string   `json:"source"`
+			Content           string   `json:"content"`
+			Private           bool     `json:"private"`
+			AllowedPrincipals []string `json:"allowed_principals"`
 		}
 
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -910,6 +1017,8 @@ func (s *ServerState) handleUpload(w http.ResponseWriter, r *http.Request) {
 		title = req.Title
 		source = req.Source
 		content = req.Content
+		privateDoc = req.Private
+		explicitPrincipals = req.AllowedPrincipals
 	}
 
 	title = clampRunes(strings.TrimSpace(title), maxTitleRunes)
@@ -926,13 +1035,14 @@ func (s *ServerState) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	doc := Document{
-		ID:        fmt.Sprintf("doc-%d", time.Now().UnixNano()),
-		Title:     title,
-		Source:    source,
-		Status:    "indexing",
-		Content:   content,
-		Snippet:   truncateText(content, 140),
-		CreatedAt: time.Now(),
+		ID:                fmt.Sprintf("doc-%d", time.Now().UnixNano()),
+		Title:             title,
+		Source:            source,
+		Status:            "indexing",
+		Content:           content,
+		Snippet:           truncateText(content, 140),
+		AllowedPrincipals: resolveAllowedPrincipals(callerEmail, privateDoc, explicitPrincipals),
+		CreatedAt:         time.Now(),
 	}
 
 	// Borner le nombre de goroutines asynchrones actives pour prévenir tout DoS
@@ -1011,7 +1121,8 @@ func (s *ServerState) handleClassicSearch(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	chunks := s.searchLexical(query)
+	callerEmail := s.resolveCallerEmail(r)
+	chunks := s.searchLexicalForPrincipal(query, callerEmail)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"query":   query,
@@ -1068,13 +1179,15 @@ func (s *ServerState) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
+	callerEmail := s.resolveCallerEmail(r)
+
 	// 1. Étape de Retrieval (BigQuery VECTOR_SEARCH -> Vertex Embeddings Hybride RRF -> Fallback Lexical)
 	sendSSE("status", map[string]string{
 		"step":    "retrieval",
 		"message": "Recherche sémantique hybride dans le corpus documentaire...",
 	})
 
-	chunks, retrievalEngine := s.searchHybridRAG(ctx, query)
+	chunks, retrievalEngine := s.searchHybridRAG(ctx, query, callerEmail)
 	sendSSE("retrieval", chunks)
 
 	// 2. Étape de Synthèse Groundée (Appel Vertex AI Gemini + Model Armor optionnel)
@@ -1128,11 +1241,19 @@ func (s *ServerState) handleChatStream(w http.ResponseWriter, r *http.Request) {
 // Retrieval Engines: Lexical vs Hybrid RRF (Vertex Embeddings + BigQuery Vector)
 // ------------------------------------------------------------------------------
 
-// searchLexical réalise une recherche strictement par mots-clés exacts (aucun embedding sémantique).
+// searchLexical réalise une recherche strictement par mots-clés exacts sur les documents partagés.
 func (s *ServerState) searchLexical(query string) []SearchChunk {
+	return s.searchLexicalForPrincipal(query, "")
+}
+
+func (s *ServerState) searchLexicalForPrincipal(query, callerEmail string) []SearchChunk {
 	s.mu.RLock()
-	docs := make([]Document, len(s.documents))
-	copy(docs, s.documents)
+	docs := make([]Document, 0, len(s.documents))
+	for _, d := range s.documents {
+		if docVisibleToPrincipal(d, callerEmail) {
+			docs = append(docs, d)
+		}
+	}
 	s.mu.RUnlock()
 
 	return rankLexicalDocs(query, docs)
@@ -1205,31 +1326,35 @@ func tokenizeLexicalTerms(query string) []string {
 }
 
 // searchHybridRAG orchestre BigQuery VECTOR_SEARCH -> Embeddings Vertex AI + RRF (k=60) -> Fallback Lexical.
-func (s *ServerState) searchHybridRAG(ctx context.Context, query string) ([]SearchChunk, string) {
+func (s *ServerState) searchHybridRAG(ctx context.Context, query, callerEmail string) ([]SearchChunk, string) {
 	token := s.resolveAccessToken()
 	if token == "" {
-		return s.searchLexical(query), "lexical_fallback"
+		return s.searchLexicalForPrincipal(query, callerEmail), "lexical_fallback"
 	}
 
 	queryVec, err := s.embedText(ctx, token, query, "RETRIEVAL_QUERY")
 	if err != nil {
 		log.Printf("Embedding de la requête échoué (%v). Fallback lexical.", err)
-		return s.searchLexical(query), "lexical_fallback"
+		return s.searchLexicalForPrincipal(query, callerEmail), "lexical_fallback"
 	}
 
 	// 1. Tentative BigQuery VECTOR_SEARCH si BQ_DATASET est configuré
 	if s.bqDataset != "" {
-		if bqChunks, bqErr := s.searchBigQueryVector(ctx, token, queryVec); bqErr == nil && len(bqChunks) > 0 {
+		if bqChunks, bqErr := s.searchBigQueryVector(ctx, token, queryVec, callerEmail); bqErr == nil && len(bqChunks) > 0 {
 			return bqChunks, "bigquery_vector_search"
 		} else if bqErr != nil {
 			log.Printf("BigQuery VECTOR_SEARCH indisponible (%v). Bascule sur embeddings Vertex AI + RRF.", bqErr)
 		}
 	}
 
-	// 2. Embeddings Vertex AI en mémoire + Reciprocal Rank Fusion (RRF, k=60)
+	// 2. Embeddings Vertex AI en mémoire + Reciprocal Rank Fusion (RRF, k=60) filtrés par allowed_principals
 	s.mu.RLock()
-	docs := make([]Document, len(s.documents))
-	copy(docs, s.documents)
+	docs := make([]Document, 0, len(s.documents))
+	for _, d := range s.documents {
+		if docVisibleToPrincipal(d, callerEmail) {
+			docs = append(docs, d)
+		}
+	}
 	s.mu.RUnlock()
 
 	// Calculer et mettre en cache les embeddings manquants des documents du corpus
@@ -1263,7 +1388,7 @@ func (s *ServerState) searchHybridRAG(ctx context.Context, query string) ([]Sear
 		}
 	}
 	if len(semList) == 0 {
-		return s.searchLexical(query), "lexical_fallback"
+		return s.searchLexicalForPrincipal(query, callerEmail), "lexical_fallback"
 	}
 
 	sort.SliceStable(semList, func(i, j int) bool {

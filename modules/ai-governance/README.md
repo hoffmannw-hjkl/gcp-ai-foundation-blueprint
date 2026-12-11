@@ -5,11 +5,12 @@ Ce module fournit la couche de **gouvernance IA souveraine et d'industrialisatio
 ## 🌟 Fonctionnalités
 
 - **APIs Gouvernance, Search & Lissage** : Active `modelarmor.googleapis.com`, `secretmanager.googleapis.com`, `discoveryengine.googleapis.com`, ainsi que `cloudtasks.googleapis.com` (si `enable_pt_smoothing_queue = true`) et `accesscontextmanager.googleapis.com` (si `enable_vpc_sc = true` avec `access_policy_id` non vide).
-- **Model Armor (`google_model_armor_template.guardrail`)** :
+- **Model Armor (`google_model_armor_template.guardrail` & `google_model_armor_floorsetting.project_floor`)** :
   - Protection anti-injection de prompt et jailbreak (`pi_and_jailbreak_filter_settings`).
   - Filtrage des URIs malveillantes (`malicious_uri_filter_settings`).
   - Détection de données sensibles (SDP / DLP `basic_config`).
   - Filtres Responsible AI (`DANGEROUS`, `HATE_SPEECH`, `HARASSMENT`, `SEXUALLY_EXPLICIT`).
+  - **Floor Settings imposés par l'infrastructure (`enable_model_armor_floor_setting = true`)** : déploie `google_model_armor_floorsetting.project_floor` (`location = "global"`) en mode `INSPECT_AND_BLOCK` sur `model_armor_floor_integrated_services` (`["AI_PLATFORM", "GOOGLE_MCP_SERVER"]` par défaut) pour garantir la sanction inline des prompts et outils MCP quel que soit le code applicatif.
   - Journalisation complète (`log_template_operations = true`, `log_sanitize_operations = true`) et attribution `roles/modelarmor.user` aux comptes de service applicatifs (`model_armor_user_members`).
 - **Secret Manager Régional (`google_secret_manager_secret.ai_app_config`)** :
   - Réplication `user_managed` ancrée dans `var.region` avec chiffrement CMEK optionnel (`enable_cmek` / `kms_key_name`), `deletion_protection` et IAM scopé (`roles/secretmanager.secretAccessor`).
@@ -31,6 +32,8 @@ Ce module fournit la couche de **gouvernance IA souveraine et d'industrialisatio
 | `model_armor_pi_confidence_level` | Seuil détection Prompt Injection / Jailbreak (`LOW_AND_ABOVE`, `MEDIUM_AND_ABOVE`, `HIGH`) | `string` | `"LOW_AND_ABOVE"` | Non |
 | `model_armor_rai_confidence_level` | Seuil des filtres Responsible AI | `string` | `"MEDIUM_AND_ABOVE"` | Non |
 | `model_armor_enforcement_type` | Mode (`INSPECT_ONLY` ou `INSPECT_AND_BLOCK`) | `string` | `"INSPECT_AND_BLOCK"` | Non |
+| `enable_model_armor_floor_setting` | Imposer les Floor Settings Model Armor au niveau projet (`google_model_armor_floorsetting.project_floor`) indépendamment du code applicatif | `bool` | `true` | Non |
+| `model_armor_floor_integrated_services` | Services Google Cloud IA couverts par les Floor Settings (`AI_PLATFORM` et/ou `GOOGLE_MCP_SERVER`) | `list(string)` | `["AI_PLATFORM", "GOOGLE_MCP_SERVER"]` | Non |
 | `secret_id` | Identifiant du secret Secret Manager | `string` | `"ai-foundation-app-config"` | Non |
 | `kms_key_name` | Clé Cloud KMS (CMEK) optionnelle pour Secret Manager et bucket Agent Engine | `string` | `""` | Non |
 | `enable_cmek` | Activer explicitement les blocs CMEK (`null` = auto si `kms_key_name` non vide) | `bool` | `null` | Non |
@@ -60,6 +63,9 @@ Ce module fournit la couche de **gouvernance IA souveraine et d'industrialisatio
 | :--- | :--- |
 | `model_armor_template_id` | Identifiant court du template Model Armor |
 | `model_armor_template_name` | Nom complet du template Model Armor |
+| `model_armor_floor_setting_name` | Nom complet de la ressource Floor Setting Model Armor au niveau projet (ou `null` si inactif) |
+| `model_armor_floor_setting_location` | Emplacement du Floor Setting Model Armor (`global` si actif) |
+| `model_armor_floor_integrated_services` | Liste des services IA intégrés couverts par le Floor Setting Model Armor |
 | `secret_id` | Identifiant court du secret Secret Manager |
 | `secret_name` | Nom complet du secret Secret Manager |
 | `vpc_sc_perimeter_name` | Nom complet du périmètre VPC-SC (ou `null` si inactif) |

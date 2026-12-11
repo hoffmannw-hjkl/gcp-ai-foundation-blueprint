@@ -13,6 +13,7 @@ Ce module provisionne la colonne vertébrale réseau de la zone d'atterrissage (
 - **Passerelle Cloud Router & Cloud NAT** : Egress Internet entièrement managé et sécurisé avec allocation automatique d'IPs de sortie (`AUTO_ONLY`) et journalisation filtrée par défaut sur `ERRORS_ONLY` (contrôle FinOps ; configurable sur `ALL` ou `TRANSLATIONS_ONLY`).
 - **Private Service Access (PSA)** : Réservation optionnelle d'un bloc CIDR interne (`/16`) et peering direct avec `servicenetworking.googleapis.com` pour la connectivité privée vers Cloud SQL, Memorystore ou les Vertex AI Private Endpoints (désactivé automatiquement au niveau racine hors GKE pour éviter des ressources inutiles).
 - **Private Cloud DNS & Route `restricted.googleapis.com` (Support VPC-SC)** : Lorsque `enable_restricted_googleapis_dns = true`, active `dns.googleapis.com`, crée la zone Cloud DNS privée `google_dns_managed_zone.restricted_googleapis` (`googleapis.com.`), les enregistrements CNAME `*.googleapis.com.` → `restricted.googleapis.com.` et A (`199.36.153.4`, `199.36.153.5`, `199.36.153.6`, `199.36.153.7`), ainsi que la route VPC personnalisée `199.36.153.4/30` via le backbone privé Google.
+- **Cloud Secure Web Proxy (SWP) — Egress L7 Zero-Trust pour Agents IA** : Lorsque `enable_secure_web_proxy = true`, active `networkservices.googleapis.com` et `networksecurity.googleapis.com`, provisionne un sous-réseau proxy-only dédié (`purpose = "REGIONAL_MANAGED_PROXY"`, `role = "ACTIVE"`, `swp_proxy_subnet_cidr = "10.10.240.0/23"`), une passerelle Envoy régionale `SECURE_WEB_GATEWAY` en mode `NEXT_HOP_ROUTING_MODE` (`port 443`, `delete_swg_autogen_router_on_destroy = true`), une liste d'URLs approuvées (`google_network_security_url_lists.agent_egress_allowlist`) et une politique à deux règles : **ALLOW** sur la liste blanche (priorité `1000`) et **DENY** par défaut (priorité `65000`) pour bloquer l'exfiltration de données par prompt injection.
 - **Règles de Pare-feu Zero Trust (journalisation `INCLUDE_ALL_METADATA`)** :
   - Ingress IAP (`35.235.240.0/20`, port `22` par défaut) ciblé sur `bastion_service_account_email` (ou tag `allow-iap`), désactivable via `create_iap_firewall_rule = false` lorsque la règle SA-scoped est déléguée à `modules/bastion`.
   - Ingress pour les Health Checks des Load Balancers Google Cloud (`35.191.0.0/16`, `130.211.0.0/22`).
@@ -42,6 +43,10 @@ Ce module provisionne la colonne vertébrale réseau de la zone d'atterrissage (
 | `internal_allowed_tcp_ports` | Ports TCP internes autorisés entre plages VPC primaire/Pods/Services (exclut SSH 22) | `list(string)` | `["80", "443", "8080", "8443", "5432", "6379", "10250"]` | Non |
 | `internal_allowed_udp_ports` | Ports UDP internes autorisés entre plages VPC primaire/Pods/Services | `list(string)` | `["53"]` | Non |
 | `enable_restricted_googleapis_dns` | Créer la zone Cloud DNS privée `googleapis.com.` → `restricted.googleapis.com` (`199.36.153.4/30`) et la route VPC pour VPC-SC | `bool` | `false` | Non |
+| `enable_secure_web_proxy` | Déployer Cloud Secure Web Proxy (SWP) en `NEXT_HOP_ROUTING_MODE` avec liste blanche L7 et règle DENY par défaut | `bool` | `false` | Non |
+| `swp_proxy_subnet_cidr` | Plage CIDR `/23` dédiée au sous-réseau proxy-only SWP (`REGIONAL_MANAGED_PROXY`) | `string` | `"10.10.240.0/23"` | Non |
+| `swp_allowed_urls` | Motifs URL/FQDN sortants approuvés pour les agents IA et outils MCP via SWP | `list(string)` | `["googleapis.com/*", "*.googleapis.com/*", "pypi.org/*", "files.pythonhosted.org/*", "github.com/*"]` | Non |
+| `labels` | Labels FinOps appliqués aux ressources compatibles (ex. passerelle SWP) | `map(string)` | `{}` | Non |
 
 ## 📤 Sorties (Outputs)
 
@@ -64,6 +69,12 @@ Ce module provisionne la colonne vertébrale réseau de la zone d'atterrissage (
 | `restricted_googleapis_cname_rrdatas` | Cibles CNAME pour `*.googleapis.com.` dans la zone DNS privée restreinte |
 | `restricted_googleapis_a_rrdatas` | VIPs A (`199.36.153.4`–`.7`) pour `restricted.googleapis.com.` |
 | `restricted_googleapis_route_dest_range` | Plage CIDR destination (`199.36.153.4/30`) de la route VPC personnalisée |
+| `swp_gateway_id` | Identifiant de la passerelle Cloud Secure Web Proxy (ou `null` si inactive) |
+| `swp_gateway_addresses` | Adresses IP internes allouées à la passerelle SWP |
+| `swp_policy_id` | Identifiant de la politique de sécurité SWP |
+| `swp_url_list_id` | Identifiant de la liste blanche URLs L7 SWP |
+| `swp_proxy_subnet_id` | Identifiant du sous-réseau `REGIONAL_MANAGED_PROXY` dédié à SWP |
+| `swp_config` | Vue structurée d'inspection de la configuration SWP (mode, priorités ALLOW/DENY, URLs autorisées, ou `null`) |
 
 ## 💡 Exemple d'Utilisation
 

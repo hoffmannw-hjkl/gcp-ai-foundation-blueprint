@@ -37,8 +37,8 @@ mock_provider "google" {
 
   mock_resource "google_service_account" {
     defaults = {
-      email = "ai-workload-sa@test-ai-project-01.iam.gserviceaccount.com"
-      name  = "projects/test-ai-project-01/serviceAccounts/ai-workload-sa@test-ai-project-01.iam.gserviceaccount.com"
+      # Keep 'name' matching GCP's service_account_id regex while leaving 'email' unset so each SA instance gets a distinct mock email.
+      name = "projects/test-ai-project-01/serviceAccounts/ai-workload-sa@test-ai-project-01.iam.gserviceaccount.com"
     }
   }
 
@@ -121,6 +121,37 @@ mock_provider "google" {
     defaults = {
       id       = "projects/test-ai-project-01/datasets/ai_base_ab12_lakehouse/tables/rag_embeddings"
       table_id = "rag_embeddings"
+    }
+  }
+
+  mock_resource "google_model_armor_floorsetting" {
+    defaults = {
+      name = "projects/test-ai-project-01/locations/global/floorSetting"
+    }
+  }
+
+  mock_resource "google_network_security_url_lists" {
+    defaults = {
+      id = "projects/test-ai-project-01/locations/europe-west1/urlLists/ai-base-ab12-vpc-ai-egress-allowlist"
+    }
+  }
+
+  mock_resource "google_network_security_gateway_security_policy" {
+    defaults = {
+      id = "projects/test-ai-project-01/locations/europe-west1/gatewaySecurityPolicies/ai-base-ab12-vpc-swp-policy"
+    }
+  }
+
+  mock_resource "google_network_services_gateway" {
+    defaults = {
+      id        = "projects/test-ai-project-01/locations/europe-west1/gateways/ai-base-ab12-vpc-swp-gateway"
+      addresses = ["10.10.0.10"]
+    }
+  }
+
+  mock_resource "google_bigquery_row_access_policy" {
+    defaults = {
+      id = "projects/test-ai-project-01/datasets/ai_base_ab12_lakehouse/tables/rag_embeddings/rowAccessPolicies/mock"
     }
   }
 }
@@ -234,6 +265,21 @@ run "profile_a_serverless_demo" {
     condition     = output.restricted_dns_zone_name == null && module.networking.restricted_googleapis_route_dest_range == null
     error_message = "Profile A without VPC-SC must disable restricted.googleapis.com private DNS and route by default."
   }
+
+  assert {
+    condition     = output.ingestion_service_account_email != null && strcontains(module.data_ai.vector_table_schema, "\"allowed_principals\"")
+    error_message = "Profile A must provision the dedicated RAG ingestion SA and include allowed_principals in the rag_embeddings BigQuery schema."
+  }
+
+  assert {
+    condition     = output.rag_read_only_mode == false && module.cloudrun[0].rag_bucket_iam_role == "roles/storage.objectUser"
+    error_message = "Profile A serverless demo must default rag_read_only_mode = false so interactive demo uploads remain enabled."
+  }
+
+  assert {
+    condition     = output.swp_gateway_id == null && module.networking.swp_config == null && output.model_armor_floor_setting_name == null
+    error_message = "Profile A must keep Secure Web Proxy disabled by default and skip Model Armor floor setting when enable_ai_governance = false."
+  }
 }
 
 run "profile_b_sovereign_enterprise_cmek_and_governance" {
@@ -335,6 +381,30 @@ run "profile_b_sovereign_enterprise_cmek_and_governance" {
   assert {
     condition     = output.agentic_platform_config.agent_engine_staging_bucket_url != null && output.agentic_platform_config.pt_smoothing_queue_id != null && output.agentic_platform_config.bigquery_vector_table_id == "rag_embeddings"
     error_message = "Profile B agentic_platform_config must expose Agent Engine staging bucket, PT smoothing queue, and vector table ID."
+  }
+
+  assert {
+    condition     = output.model_armor_floor_setting_name != null && module.ai_governance[0].model_armor_floor_setting_location == "global" && output.model_armor_floor_integrated_services == tolist(["AI_PLATFORM", "GOOGLE_MCP_SERVER"])
+    error_message = "Profile B with enable_ai_governance = true must enforce global Model Armor floor settings across AI_PLATFORM and GOOGLE_MCP_SERVER."
+  }
+
+  assert {
+    condition     = output.rag_read_only_mode == true && module.gke[0].rag_bucket_iam_role == "roles/storage.objectViewer"
+    error_message = "Profile B (GKE) must default rag_read_only_mode = true and restrict the GKE runtime SA to roles/storage.objectViewer on the RAG bucket."
+  }
+
+  assert {
+    condition = (
+      length([for b in data.google_iam_policy.lakehouse_dataset[0].binding : b if b.role == "roles/bigquery.dataViewer" && contains(b.members, "serviceAccount:${module.gke[0].workload_service_account_email}")]) == 1 &&
+      length([for b in data.google_iam_policy.lakehouse_dataset[0].binding : b if b.role == "roles/bigquery.dataEditor" && contains(b.members, "serviceAccount:${module.gke[0].workload_service_account_email}")]) == 0 &&
+      length([for b in data.google_iam_policy.lakehouse_dataset[0].binding : b if b.role == "roles/bigquery.dataEditor" && contains(b.members, "serviceAccount:${output.ingestion_service_account_email}")]) == 1
+    )
+    error_message = "Profile B authoritative BigQuery Lakehouse policy must grant roles/bigquery.dataViewer (not dataEditor) to the GKE runtime SA while granting dataEditor exclusively to the dedicated ingestion SA."
+  }
+
+  assert {
+    condition     = output.vector_rls_admin_policy_id == "rag_ingestion_full_access" && output.vector_rls_reader_policy_id == "rag_principal_acl_filter" && length(google_bigquery_row_access_policy.rag_embeddings_runtime_reader) == 1 && length(google_service_account_iam_member.gke_ingestion_workload_identity) == 1
+    error_message = "Profile B must provision both ingestion admin and runtime reader BigQuery RLS policies on rag_embeddings plus the GKE Workload Identity binding for ai-ingestion-sa."
   }
 }
 
@@ -577,5 +647,55 @@ run "reject_invalid_kms_protection_level" {
 
   expect_failures = [
     var.kms_protection_level,
+  ]
+}
+
+run "secure_web_proxy_agent_egress" {
+  command = apply
+
+  variables {
+    project_id                       = "test-ai-project-01"
+    region                           = "europe-west1"
+    enable_gke                       = true
+    enable_cloudrun                  = false
+    enable_bastion                   = true
+    enable_waf                       = true
+    enable_ai_governance             = true
+    enable_secure_web_proxy          = true
+    restrict_bigquery_default_access = false
+  }
+
+  assert {
+    condition     = module.networking.swp_proxy_subnet_id != null && module.networking.swp_config.proxy_subnet_purpose == "REGIONAL_MANAGED_PROXY" && module.networking.swp_config.proxy_subnet_role == "ACTIVE"
+    error_message = "Enabling Secure Web Proxy must provision an ACTIVE REGIONAL_MANAGED_PROXY subnetwork."
+  }
+
+  assert {
+    condition     = output.swp_url_list_id != null && module.networking.swp_policy_id != null && module.networking.swp_config.allow_rule_priority == 1000 && module.networking.swp_config.allow_rule_profile == "ALLOW" && module.networking.swp_config.deny_rule_priority == 65000 && module.networking.swp_config.deny_rule_profile == "DENY"
+    error_message = "Secure Web Proxy must provision the URL allowlist, policy, priority-1000 ALLOW rule, and priority-65000 default DENY rule."
+  }
+
+  assert {
+    condition     = output.swp_gateway_id != null && length(output.swp_gateway_addresses) > 0 && module.networking.swp_config.gateway_type == "SECURE_WEB_GATEWAY" && module.networking.swp_config.gateway_routing_mode == "NEXT_HOP_ROUTING_MODE" && module.networking.swp_config.delete_swg_autogen_router_on_destroy == true
+    error_message = "Secure Web Proxy gateway must use SECURE_WEB_GATEWAY, NEXT_HOP_ROUTING_MODE, and delete_swg_autogen_router_on_destroy = true."
+  }
+
+  assert {
+    condition     = module.gke[0].dataset_iam_role == "roles/bigquery.dataViewer" && module.gke[0].rag_bucket_iam_role == "roles/storage.objectViewer"
+    error_message = "When restrict_bigquery_default_access = false on GKE, module.gke must directly assign roles/bigquery.dataViewer and roles/storage.objectViewer in rag_read_only_mode."
+  }
+}
+
+run "reject_invalid_model_armor_floor_services" {
+  command = plan
+
+  variables {
+    project_id                            = "test-ai-project-01"
+    enable_ai_governance                  = true
+    model_armor_floor_integrated_services = ["UNSUPPORTED_SERVICE"]
+  }
+
+  expect_failures = [
+    var.model_armor_floor_integrated_services,
   ]
 }

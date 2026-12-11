@@ -125,3 +125,62 @@ variable "vector_table_id" {
   default     = "rag_embeddings"
 }
 
+variable "enable_ingestion_sa" {
+  description = "Provision a dedicated least-privilege RAG ingestion and DLP pipeline Service Account separate from the inference/agent runtime SA."
+  type        = bool
+  default     = true
+}
+
+variable "enable_ingestion_dataset_iam" {
+  description = "Explicitly toggle dataset-scoped BigQuery IAM member for the ingestion SA (when null, enabled automatically unless restrict_default_access is true; set false when root manages an authoritative google_bigquery_dataset_iam_policy)."
+  type        = bool
+  default     = null
+}
+
+variable "enable_gke_ingestion_workload_identity" {
+  description = "Bind the dedicated RAG ingestion Google Service Account to a Kubernetes ServiceAccount via Workload Identity inside this module (requires an existing GKE Workload Identity pool)."
+  type        = bool
+  default     = false
+}
+
+variable "gke_kubernetes_namespace" {
+  description = "Kubernetes namespace for the optional RAG ingestion Workload Identity binding."
+  type        = string
+  default     = "ai-workloads"
+}
+
+variable "gke_ingestion_service_account" {
+  description = "Kubernetes ServiceAccount name bound to the dedicated RAG ingestion Google Service Account."
+  type        = string
+  default     = "ai-ingestion-sa"
+}
+
+variable "enable_vector_rls" {
+  description = "Enforce BigQuery Row-Level Security (RLS) access policies on the rag_embeddings vector store table using allowed_principals."
+  type        = bool
+  default     = true
+}
+
+variable "enable_vector_rls_reader_policy" {
+  description = "Provision the filtered reader BigQuery Row-Level Access Policy inside this module for vector_rls_reader_grantees."
+  type        = bool
+  default     = false
+}
+
+variable "vector_rls_reader_grantees" {
+  description = "IAM grantees (serviceAccount:..., user:..., group:..., domain:...) subject to allowed_principals BigQuery Row-Level Security filtering."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = !var.enable_vector_rls_reader_policy || length(var.vector_rls_reader_grantees) > 0
+    error_message = "vector_rls_reader_grantees must be non-empty when enable_vector_rls_reader_policy is true."
+  }
+}
+
+variable "vector_rls_admin_grantees" {
+  description = "Optional additional IAM grantees granted unfiltered admin row access on rag_embeddings alongside the dedicated ingestion SA."
+  type        = list(string)
+  default     = []
+}
+

@@ -411,4 +411,91 @@ variable "cloudrun_iap_members" {
   default     = []
 }
 
+variable "enable_model_armor_floor_setting" {
+  description = "Enforce Model Armor baseline floor settings inline at project level across Vertex AI and Google MCP servers when enable_ai_governance = true."
+  type        = bool
+  default     = true
+}
+
+variable "model_armor_floor_integrated_services" {
+  description = "List of Google Cloud AI services covered by project-level Model Armor floor settings (AI_PLATFORM and/or GOOGLE_MCP_SERVER)."
+  type        = list(string)
+  default     = ["AI_PLATFORM", "GOOGLE_MCP_SERVER"]
+
+  validation {
+    condition     = length(var.model_armor_floor_integrated_services) > 0 && alltrue([for s in var.model_armor_floor_integrated_services : contains(["AI_PLATFORM", "GOOGLE_MCP_SERVER"], s)])
+    error_message = "model_armor_floor_integrated_services must be a non-empty list containing only AI_PLATFORM and/or GOOGLE_MCP_SERVER."
+  }
+}
+
+variable "enable_secure_web_proxy" {
+  description = "Deploy an optional regional Cloud Secure Web Proxy (SWP) in NEXT_HOP_ROUTING_MODE with an L7 URL allowlist and default-deny rule to block agentic prompt-injection data exfiltration."
+  type        = bool
+  default     = false
+}
+
+variable "swp_proxy_subnet_cidr" {
+  description = "Dedicated /23 proxy-only subnetwork CIDR range for Cloud Secure Web Proxy (REGIONAL_MANAGED_PROXY)."
+  type        = string
+  default     = "10.10.240.0/23"
+
+  validation {
+    condition     = can(cidrnetmask(var.swp_proxy_subnet_cidr))
+    error_message = "swp_proxy_subnet_cidr must be a valid IPv4 CIDR block (e.g. 10.10.240.0/23)."
+  }
+}
+
+variable "swp_allowed_urls" {
+  description = "Approved L7 outbound URL/domain patterns permitted through Cloud Secure Web Proxy for AI agents and MCP tools."
+  type        = list(string)
+  default = [
+    "googleapis.com/*",
+    "*.googleapis.com/*",
+    "pypi.org/*",
+    "files.pythonhosted.org/*",
+    "github.com/*",
+  ]
+
+  validation {
+    condition     = length(var.swp_allowed_urls) > 0 && alltrue([for u in var.swp_allowed_urls : can(regex("^[a-zA-Z0-9.*:/_-]+$", u))])
+    error_message = "swp_allowed_urls must be a non-empty list of valid URL/domain patterns matching ^[a-zA-Z0-9.*:/_-]+$."
+  }
+}
+
+variable "enable_ingestion_sa" {
+  description = "Provision a dedicated least-privilege RAG ingestion and DLP pipeline Service Account separate from the inference/agent runtime SA."
+  type        = bool
+  default     = true
+}
+
+variable "gke_ingestion_service_account" {
+  description = "Kubernetes ServiceAccount name bound to the dedicated RAG ingestion Google Service Account via Workload Identity when enable_gke = true."
+  type        = string
+  default     = "ai-ingestion-sa"
+}
+
+variable "rag_read_only_mode" {
+  description = "Restrict inference/agent runtime SAs to read-only RAG access (roles/bigquery.dataViewer and roles/storage.objectViewer). When null, automatically true for Profile B (enable_gke = true) and false for Profile A serverless demos."
+  type        = bool
+  default     = null
+}
+
+variable "enable_vector_rls" {
+  description = "Enforce BigQuery Row-Level Security (RLS) access policies on rag_embeddings using allowed_principals."
+  type        = bool
+  default     = true
+}
+
+variable "vector_rls_reader_grantees" {
+  description = "Optional additional IAM grantees (serviceAccount:..., user:..., group:..., domain:...) subject to allowed_principals BigQuery Row-Level Security filtering alongside runtime compute SAs."
+  type        = list(string)
+  default     = []
+}
+
+variable "vector_rls_admin_grantees" {
+  description = "Optional additional IAM grantees granted unfiltered admin row access on rag_embeddings alongside the dedicated ingestion SA."
+  type        = list(string)
+  default     = []
+}
+
 

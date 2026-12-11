@@ -187,3 +187,9 @@ variable "enable_cmek" {
   default     = null
 }
 
+variable "rag_read_only_mode" {
+  description = "Restrict the Cloud Run inference/agent runtime SA to read-only access on RAG data stores (roles/bigquery.dataViewer and roles/storage.objectViewer) instead of write access."
+  type        = bool
+  default     = false
+}
+

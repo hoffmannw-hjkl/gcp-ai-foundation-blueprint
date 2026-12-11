@@ -59,6 +59,9 @@ module "networking" {
   create_iap_firewall_rule         = false
   enable_private_service_access    = true
   enable_restricted_googleapis_dns = coalesce(var.enable_restricted_googleapis_dns, var.enable_vpc_sc)
+  enable_secure_web_proxy          = var.enable_secure_web_proxy
+  swp_proxy_subnet_cidr            = var.swp_proxy_subnet_cidr
+  swp_allowed_urls                 = var.swp_allowed_urls
 }
 
 module "waf" {
@@ -94,13 +97,18 @@ module "security_kms" {
 module "data_ai" {
   source = "../../modules/data-ai-foundation"
 
-  project_id            = var.project_id
-  region                = var.region
-  dataset_id            = "${replace(local.name_prefix, "-", "_")}_lakehouse"
-  dataset_friendly_name = "Enterprise RAG Lakehouse (${local.name_prefix})"
-  random_suffix         = random_string.suffix.result
-  enable_cmek           = var.enable_kms
-  kms_key_name          = local.effective_kms_key_name
+  project_id                             = var.project_id
+  region                                 = var.region
+  dataset_id                             = "${replace(local.name_prefix, "-", "_")}_lakehouse"
+  dataset_friendly_name                  = "Enterprise RAG Lakehouse (${local.name_prefix})"
+  random_suffix                          = random_string.suffix.result
+  enable_ingestion_sa                    = true
+  enable_ingestion_dataset_iam           = true
+  enable_gke_ingestion_workload_identity = false
+  enable_vector_rls                      = var.enable_vector_rls
+  enable_vector_rls_reader_policy        = false
+  enable_cmek                            = var.enable_kms
+  kms_key_name                           = local.effective_kms_key_name
 }
 
 module "gke" {
@@ -130,7 +138,28 @@ module "gke" {
   enable_dataset_iam          = true
   enable_rag_bucket_iam       = true
   enable_artifacts_bucket_iam = true
+  rag_read_only_mode          = var.rag_read_only_mode
   deletion_protection         = var.deletion_protection
+}
+
+resource "google_service_account_iam_member" "gke_ingestion_workload_identity" {
+  service_account_id = module.data_ai.ingestion_service_account_name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[${var.gke_kubernetes_namespace}/${var.gke_ingestion_service_account}]"
+  depends_on         = [module.gke]
+}
+
+resource "google_bigquery_row_access_policy" "rag_embeddings_runtime_reader" {
+  count            = var.enable_vector_rls ? 1 : 0
+  project          = var.project_id
+  dataset_id       = module.data_ai.dataset_id
+  table_id         = module.data_ai.vector_table_id
+  policy_id        = "rag_principal_acl_filter"
+  filter_predicate = "SESSION_USER() IN UNNEST(allowed_principals) OR '*' IN UNNEST(allowed_principals)"
+  grantees = distinct(concat(
+    ["serviceAccount:${module.gke.workload_service_account_email}"],
+    var.vector_rls_reader_grantees
+  ))
 }
 
 module "bastion" {
@@ -178,13 +207,15 @@ module "ai_governance" {
   count  = var.enable_ai_governance ? 1 : 0
   source = "../../modules/ai-governance"
 
-  project_id              = var.project_id
-  region                  = var.region
-  model_armor_template_id = "${local.name_prefix}-guardrail"
-  secret_id               = "${local.name_prefix}-app-config"
-  enable_cmek             = var.enable_kms
-  kms_key_name            = local.effective_kms_key_name
-  deletion_protection     = var.deletion_protection
+  project_id                            = var.project_id
+  region                                = var.region
+  model_armor_template_id               = "${local.name_prefix}-guardrail"
+  enable_model_armor_floor_setting      = var.enable_model_armor_floor_setting
+  model_armor_floor_integrated_services = var.model_armor_floor_integrated_services
+  secret_id                             = "${local.name_prefix}-app-config"
+  enable_cmek                           = var.enable_kms
+  kms_key_name                          = local.effective_kms_key_name
+  deletion_protection                   = var.deletion_protection
   secret_accessor_members = {
     gke = "serviceAccount:${module.gke.workload_service_account_email}"
   }

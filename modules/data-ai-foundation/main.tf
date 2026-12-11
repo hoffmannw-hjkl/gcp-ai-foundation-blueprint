@@ -25,11 +25,20 @@ resource "google_project_service" "bigquery" {
   disable_on_destroy         = false
 }
 
+resource "google_project_service" "dlp" {
+  count                      = var.enable_ingestion_sa ? 1 : 0
+  project                    = var.project_id
+  service                    = "dlp.googleapis.com"
+  disable_dependent_services = false
+  disable_on_destroy         = false
+}
+
 locals {
-  use_cmek                   = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
-  suffix_part                = var.random_suffix != "" ? "-${var.random_suffix}" : ""
-  effective_rag_bucket       = var.rag_bucket_name != "" ? var.rag_bucket_name : "${var.project_id}-rag-docs${local.suffix_part}"
-  effective_artifacts_bucket = var.artifacts_bucket_name != "" ? var.artifacts_bucket_name : "${var.project_id}-ai-artifacts${local.suffix_part}"
+  use_cmek                            = var.enable_cmek != null ? var.enable_cmek : (var.kms_key_name != "")
+  suffix_part                         = var.random_suffix != "" ? "-${var.random_suffix}" : ""
+  effective_rag_bucket                = var.rag_bucket_name != "" ? var.rag_bucket_name : "${var.project_id}-rag-docs${local.suffix_part}"
+  effective_artifacts_bucket          = var.artifacts_bucket_name != "" ? var.artifacts_bucket_name : "${var.project_id}-ai-artifacts${local.suffix_part}"
+  manage_ingestion_dataset_iam_member = var.enable_ingestion_sa && (var.enable_ingestion_dataset_iam != null ? var.enable_ingestion_dataset_iam : !var.restrict_default_access)
 }
 
 # ------------------------------------------------------------------------------
@@ -119,6 +128,12 @@ resource "google_bigquery_table" "rag_embeddings" {
       description = "Dense embedding vector produced by Vertex AI (e.g. gemini-embedding-2)."
     },
     {
+      name        = "allowed_principals"
+      type        = "STRING"
+      mode        = "REPEATED"
+      description = "Authorized principal emails (or '*' for shared corpus docs) enforced by BigQuery Row-Level Security."
+    },
+    {
       name        = "created_at"
       type        = "TIMESTAMP"
       mode        = "REQUIRED"
@@ -143,10 +158,13 @@ data "google_iam_policy" "ai_dataset" {
   }
 
   dynamic "binding" {
-    for_each = length(var.dataset_editor_members) > 0 ? [1] : []
+    for_each = (length(var.dataset_editor_members) > 0 || var.enable_ingestion_sa) ? [1] : []
     content {
-      role    = "roles/bigquery.dataEditor"
-      members = distinct(var.dataset_editor_members)
+      role = "roles/bigquery.dataEditor"
+      members = distinct(concat(
+        var.dataset_editor_members,
+        var.enable_ingestion_sa ? ["serviceAccount:${google_service_account.ingestion_sa[0].email}"] : []
+      ))
     }
   }
 
@@ -278,5 +296,90 @@ resource "google_storage_bucket" "ai_artifacts" {
   }
 
   labels = var.labels
+}
+
+# ------------------------------------------------------------------------------
+# Dedicated RAG Ingestion & DLP Pipeline Service Account (Separated from Inference)
+# ------------------------------------------------------------------------------
+resource "google_service_account" "ingestion_sa" {
+  count        = var.enable_ingestion_sa ? 1 : 0
+  account_id   = "${trim(substr(replace(lower(var.dataset_id), "_", "-"), 0, 18), "-")}-ingest-sa"
+  display_name = "Dedicated RAG Ingestion & DLP Pipeline SA"
+  project      = var.project_id
+}
+
+resource "google_storage_bucket_iam_member" "ingestion_rag_bucket_user" {
+  count  = var.enable_ingestion_sa ? 1 : 0
+  bucket = google_storage_bucket.rag_documents.name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.ingestion_sa[0].email}"
+}
+
+resource "google_bigquery_dataset_iam_member" "ingestion_dataset_editor" {
+  count      = local.manage_ingestion_dataset_iam_member ? 1 : 0
+  project    = var.project_id
+  dataset_id = google_bigquery_dataset.ai_dataset.dataset_id
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${google_service_account.ingestion_sa[0].email}"
+}
+
+resource "google_project_iam_member" "ingestion_bq_job_user" {
+  count   = var.enable_ingestion_sa ? 1 : 0
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.ingestion_sa[0].email}"
+}
+
+resource "google_project_iam_member" "ingestion_aiplatform_user" {
+  count      = var.enable_ingestion_sa ? 1 : 0
+  project    = var.project_id
+  role       = "roles/aiplatform.user"
+  member     = "serviceAccount:${google_service_account.ingestion_sa[0].email}"
+  depends_on = [google_project_service.aiplatform]
+}
+
+resource "google_project_iam_member" "ingestion_dlp_user" {
+  count      = var.enable_ingestion_sa ? 1 : 0
+  project    = var.project_id
+  role       = "roles/dlp.user"
+  member     = "serviceAccount:${google_service_account.ingestion_sa[0].email}"
+  depends_on = [google_project_service.dlp]
+}
+
+resource "google_project_iam_member" "ingestion_log_writer" {
+  count   = var.enable_ingestion_sa ? 1 : 0
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.ingestion_sa[0].email}"
+}
+
+resource "google_service_account_iam_member" "ingestion_wi" {
+  count              = var.enable_ingestion_sa && var.enable_gke_ingestion_workload_identity ? 1 : 0
+  service_account_id = google_service_account.ingestion_sa[0].name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[${var.gke_kubernetes_namespace}/${var.gke_ingestion_service_account}]"
+}
+
+# ------------------------------------------------------------------------------
+# BigQuery Vector Store Row-Level Security (RLS) Access Policies
+# ------------------------------------------------------------------------------
+resource "google_bigquery_row_access_policy" "rag_embeddings_ingestion_admin" {
+  count            = var.enable_vector_table && var.enable_vector_rls && var.enable_ingestion_sa ? 1 : 0
+  project          = var.project_id
+  dataset_id       = google_bigquery_dataset.ai_dataset.dataset_id
+  table_id         = google_bigquery_table.rag_embeddings[0].table_id
+  policy_id        = "rag_ingestion_full_access"
+  filter_predicate = "TRUE"
+  grantees         = distinct(concat(["serviceAccount:${google_service_account.ingestion_sa[0].email}"], var.vector_rls_admin_grantees))
+}
+
+resource "google_bigquery_row_access_policy" "rag_embeddings_principal_filter" {
+  count            = var.enable_vector_table && var.enable_vector_rls && var.enable_vector_rls_reader_policy ? 1 : 0
+  project          = var.project_id
+  dataset_id       = google_bigquery_dataset.ai_dataset.dataset_id
+  table_id         = google_bigquery_table.rag_embeddings[0].table_id
+  policy_id        = "rag_principal_acl_filter"
+  filter_predicate = "SESSION_USER() IN UNNEST(allowed_principals) OR '*' IN UNNEST(allowed_principals)"
+  grantees         = distinct(var.vector_rls_reader_grantees)
 }
 

@@ -82,3 +82,44 @@ output "restricted_googleapis_route_dest_range" {
   description = "Destination CIDR range of the custom VPC route for restricted.googleapis.com."
   value       = try(google_compute_route.restricted_googleapis[0].dest_range, null)
 }
+
+output "swp_gateway_id" {
+  description = "Resource ID of the Cloud Secure Web Proxy gateway (if enable_secure_web_proxy is true)."
+  value       = try(google_network_services_gateway.swp_gateway[0].id, null)
+}
+
+output "swp_gateway_addresses" {
+  description = "Allocated internal IP addresses of the Cloud Secure Web Proxy gateway."
+  value       = try(google_network_services_gateway.swp_gateway[0].addresses, [])
+}
+
+output "swp_policy_id" {
+  description = "Resource ID of the Cloud Secure Web Proxy gateway security policy."
+  value       = try(google_network_security_gateway_security_policy.swp_policy[0].id, null)
+}
+
+output "swp_url_list_id" {
+  description = "Resource ID of the approved L7 AI egress URL list."
+  value       = try(google_network_security_url_lists.agent_egress_allowlist[0].id, null)
+}
+
+output "swp_proxy_subnet_id" {
+  description = "Resource ID of the dedicated REGIONAL_MANAGED_PROXY subnetwork for SWP."
+  value       = try(google_compute_subnetwork.swp_proxy_only[0].id, null)
+}
+
+output "swp_config" {
+  description = "Structured inspection view of the Cloud Secure Web Proxy configuration (null when disabled)."
+  value = var.enable_secure_web_proxy ? {
+    proxy_subnet_purpose                 = google_compute_subnetwork.swp_proxy_only[0].purpose
+    proxy_subnet_role                    = google_compute_subnetwork.swp_proxy_only[0].role
+    gateway_type                         = google_network_services_gateway.swp_gateway[0].type
+    gateway_routing_mode                 = google_network_services_gateway.swp_gateway[0].routing_mode
+    delete_swg_autogen_router_on_destroy = google_network_services_gateway.swp_gateway[0].delete_swg_autogen_router_on_destroy
+    allow_rule_priority                  = google_network_security_gateway_security_policy_rule.allow_approved_ai_egress[0].priority
+    allow_rule_profile                   = google_network_security_gateway_security_policy_rule.allow_approved_ai_egress[0].basic_profile
+    deny_rule_priority                   = google_network_security_gateway_security_policy_rule.deny_all_default[0].priority
+    deny_rule_profile                    = google_network_security_gateway_security_policy_rule.deny_all_default[0].basic_profile
+    allowed_urls                         = google_network_security_url_lists.agent_egress_allowlist[0].values
+  } : null
+}

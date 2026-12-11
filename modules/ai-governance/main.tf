@@ -102,6 +102,79 @@ resource "google_model_armor_template" "guardrail" {
   depends_on = [google_project_service.modelarmor]
 }
 
+# ------------------------------------------------------------------------------
+# Infra-Enforced Model Armor Project Floor Setting (Inline Vertex AI & MCP)
+# ------------------------------------------------------------------------------
+resource "google_model_armor_floorsetting" "project_floor" {
+  count                            = var.enable_model_armor_floor_setting ? 1 : 0
+  parent                           = "projects/${var.project_id}"
+  location                         = "global"
+  enable_floor_setting_enforcement = true
+  integrated_services              = var.model_armor_floor_integrated_services
+
+  filter_config {
+    pi_and_jailbreak_filter_settings {
+      filter_enforcement = "ENABLED"
+      confidence_level   = var.model_armor_pi_confidence_level
+    }
+
+    malicious_uri_filter_settings {
+      filter_enforcement = "ENABLED"
+    }
+
+    sdp_settings {
+      basic_config {
+        filter_enforcement = "ENABLED"
+      }
+    }
+
+    rai_settings {
+      rai_filters {
+        filter_type      = "DANGEROUS"
+        confidence_level = var.model_armor_rai_confidence_level
+      }
+      rai_filters {
+        filter_type      = "HATE_SPEECH"
+        confidence_level = var.model_armor_rai_confidence_level
+      }
+      rai_filters {
+        filter_type      = "HARASSMENT"
+        confidence_level = var.model_armor_rai_confidence_level
+      }
+      rai_filters {
+        filter_type      = "SEXUALLY_EXPLICIT"
+        confidence_level = var.model_armor_rai_confidence_level
+      }
+    }
+  }
+
+  dynamic "ai_platform_floor_setting" {
+    for_each = contains(var.model_armor_floor_integrated_services, "AI_PLATFORM") ? [1] : []
+    content {
+      inspect_and_block    = var.model_armor_enforcement_type == "INSPECT_AND_BLOCK" ? true : null
+      inspect_only         = var.model_armor_enforcement_type == "INSPECT_ONLY" ? true : null
+      enable_cloud_logging = true
+    }
+  }
+
+  dynamic "google_mcp_server_floor_setting" {
+    for_each = contains(var.model_armor_floor_integrated_services, "GOOGLE_MCP_SERVER") ? [1] : []
+    content {
+      inspect_and_block    = var.model_armor_enforcement_type == "INSPECT_AND_BLOCK" ? true : null
+      inspect_only         = var.model_armor_enforcement_type == "INSPECT_ONLY" ? true : null
+      enable_cloud_logging = true
+    }
+  }
+
+  floor_setting_metadata {
+    multi_language_detection {
+      enable_multi_language_detection = true
+    }
+  }
+
+  depends_on = [google_project_service.modelarmor]
+}
+
 resource "google_project_iam_member" "model_armor_users" {
   for_each   = var.model_armor_user_members
   project    = var.project_id
