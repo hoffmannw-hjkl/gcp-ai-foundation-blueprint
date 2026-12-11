@@ -1,3 +1,4 @@
+// Auto-synced from Terraform IaC (fingerprint: ce6410128ba2c353)
 renderOrder: nodes-first
 direction: down
 
@@ -64,7 +65,7 @@ Style @ProductCard {
 }
 Style @GatewayHubCard {
   base: @ProductCard,
-  width: 204, height: 70, strokeColor: $GcpBlue, strokeWidth: 2,
+  width: 212, height: 70, strokeColor: $GcpBlue, strokeWidth: 2,
   fontSize: 14, subFontSize: 10.5, iconSize: 30, padding: 12
 }
 
@@ -87,7 +88,7 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
     style: @PerimeterZone
     layout: row, gap: 18, align: center, justify: center
     [enterprise_users: "Enterprise Users" | "HTTPS Clients"] { style: @ActorCard, icon: "Users" }
-    [cloud_armor_waf: "Cloud Armor WAF" | "OWASP Top 10 & SQLi/XSS"] { style: @ProductCard, width: 206, icon: "CloudArmor" }
+    [cloud_armor_waf: "Cloud Armor WAF" | "OWASP CRS v3.3 & SQLi/XSS"] { style: @ProductCard, width: 208, icon: "CloudArmor" }
     [global_lb: "Global HTTPS LB" | "Serverless NEG & SSL"] { style: @ProductCard, width: 196, icon: "CloudLoadBalancing" }
     [iap_proxy: "Cloud IAP Proxy" | "Scoped Backend OIDC"] { style: @ProductCard, width: 196, icon: "GoogleIdentity" }
     [iap_bastion: "IAP Admin Bastion" | "Debian 13 · CMEK · Private"] { style: @ProductCard, width: 214, icon: "ComputeEngine" }
@@ -95,14 +96,14 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
   Zone @Zone3_Compute {
     area: "z3"
-    title: "2. Private Compute & Registry"
-    headerRight: "cloudrun · gke · artifact-registry"
+    title: "2. Private Compute, Egress & Registry"
+    headerRight: "networking · cloudrun · gke · artifact-registry"
     style: @ExecutionZone
     layout: row, gap: 28, align: center, justify: center
 
-    [vpc_router_nat: "Private AI VPC\n& Cloud NAT" | "Direct VPC · PSA · DNS"] {
+    [vpc_router_nat: "Private AI VPC\n& SWP / Cloud NAT" | "SWP 10.10.240.0/23 · NAT · DNS"] {
       style: @GatewayHubCard, icon: "VirtualPrivateCloud",
-      description: "Custom VPC with Private Google Access, auto-PSA, Cloud NAT (ERRORS_ONLY/ALL), and restricted.googleapis.com private DNS"
+      description: "Custom VPC (10.10.0.0/20) with Private Google Access, auto-PSA, Cloud NAT (ERRORS_ONLY/ALL), Cloud Secure Web Proxy (NEXT_HOP_ROUTING_MODE 10.10.240.0/23), and restricted.googleapis.com (199.36.153.4/30) private DNS"
     }
 
     Zone @ComputeProfilesCol {
@@ -110,16 +111,16 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
       Zone @ServerlessProfile {
         title: "Profile A: Serverless Demo (cloudrun & artifact-registry)"
-        style: @PeachSubGroup, width: 410, layout: row, gap: 12, align: center, justify: center
-        [cloud_run_v2: "Cloud Run v2" | "Direct VPC + cpu_idle"] { style: @ProductCard, width: 184, icon: "CloudRun" }
-        [artifact_reg: "Artifact Registry" | "Immutable · Cleanup"] { style: @ProductCard, width: 186, icon: "ArtifactRegistry" }
+        style: @PeachSubGroup, width: 422, layout: row, gap: 12, align: center, justify: center
+        [cloud_run_v2: "Cloud Run v2" | "Direct VPC + cpu_idle"] { style: @ProductCard, width: 190, icon: "CloudRun" }
+        [artifact_reg: "Artifact Registry" | "Immutable · Cleanup"] { style: @ProductCard, width: 192, icon: "ArtifactRegistry" }
       }
 
       Zone @KubernetesProfile {
         title: "Profile B: Sovereign K8s (compute-gke)"
-        style: @PeachSubGroup, dashed: true, width: 410, layout: row, gap: 12, align: center, justify: center
-        [gke_autopilot: "GKE Autopilot" | "Private Nodes + CMEK"] { style: @ProductCard, width: 184, icon: "GKE" }
-        [workload_id: "Workload Identity" | "ai-workloads / OIDC"] { style: @ProductCard, width: 186, icon: "IAM" }
+        style: @PeachSubGroup, dashed: true, width: 422, layout: row, gap: 12, align: center, justify: center
+        [gke_autopilot: "GKE Autopilot" | "Private · gVisor MCP Sandbox"] { style: @ProductCard, width: 194, icon: "GKE" }
+        [workload_id: "Workload Identity" | "ai-workloads · RO + ai-ingestion-sa"] { style: @ProductCard, width: 196, icon: "IAM" }
       }
     }
   }
@@ -133,38 +134,38 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
     Zone @SreAndFinopsCol {
       style: @Ghost, layout: column, gap: 12, align: center
-      [cloud_monitoring: "Cloud Monitoring" | "4 GenAI Widgets · 15s P95"] { style: @ProductCard, width: 208, icon: "CloudMonitoring" }
-      [cloud_logging: "Cloud Logging" | "BQ Sink + MA Metric"] { style: @ProductCard, width: 208, icon: "CloudLogging" }
-      [finops_budget: "Cloud Billing" | "FinOps 50/75/90/100%"] { style: @ProductCard, width: 208, icon: "CloudBilling" }
+      [cloud_monitoring: "Cloud Monitoring" | "4 GenAI Widgets · 15s P95"] { style: @ProductCard, width: 212, icon: "CloudMonitoring" }
+      [cloud_logging: "Cloud Logging" | "BQ Sink + MA Metric"] { style: @ProductCard, width: 212, icon: "CloudLogging" }
+      [finops_budget: "Cloud Billing" | "FinOps 50/75/90/100%"] { style: @ProductCard, width: 212, icon: "CloudBilling" }
     }
 
     Zone @SovereignGuardrails {
       title: "Sovereign AI Governance"
       style: @GreenSubGroup, layout: column, gap: 10, align: center
-      [model_armor: "Model Armor" | "Prompt Inj. / Jailbreak / SDP"] { style: @ProductCard, width: 234, icon: "ModelArmor" }
-      [secret_manager: "Secrets & PT Queue" | "CMEK · Agent Staging · Tasks"] { style: @ProductCard, width: 234, icon: "SecretManager" }
-      [vpc_sc_gate: "VPC-SC & Priv DNS" | "restricted.googleapis.com"] { style: @ProductCard, width: 234, icon: "ShieldCheck" }
+      [model_armor: "Model Armor" | "Floor (AI_PLATFORM/MCP) · SDP"] { style: @ProductCard, width: 244, icon: "ModelArmor" }
+      [secret_manager: "Secrets & PT Queue" | "CMEK · Agent Staging · Tasks"] { style: @ProductCard, width: 244, icon: "SecretManager" }
+      [vpc_sc_gate: "VPC-SC & Priv DNS" | "restricted.googleapis.com"] { style: @ProductCard, width: 244, icon: "ShieldCheck" }
     }
   }
 
   Zone @Zone4_DataAI {
     area: "z4"
-    title: "4. Data & AI"
+    title: "4. Data, RAG Security & AI"
     headerRight: "data-ai-foundation · security-kms · backup-dr"
     style: @ResourceZone
     layout: matrix, cols: 3, sizes: ["1fr", "1fr", "1fr"], gap: 18, align: center
 
     Zone @StorageAndLakehouse {
-      title: "Encrypted Data & Vector Store"
+      title: "Encrypted Data & Vector Store (RLS)"
       style: @AmberSubGroup, layout: row, gap: 12, align: center, justify: center
-      [gcs_rag_bucket: "Cloud Storage" | "UBLA + PAP + CMEK"] { style: @ProductCard, width: 184, icon: "CloudStorage" }
-      [bigquery_lake: "BigQuery" | "BQ · rag_embeddings"] { style: @ProductCard, width: 188, icon: "BigQuery" }
+      [gcs_rag_bucket: "Cloud Storage" | "UBLA · PAP · DLP Ingestion"] { style: @ProductCard, width: 190, icon: "CloudStorage" }
+      [bigquery_lake: "BigQuery" | "rag_embeddings · RLS ACLs"] { style: @ProductCard, width: 194, icon: "BigQuery" }
     }
 
     Zone @VertexAiPlatform {
       title: "Managed GenAI & Embeddings (europe-west1)"
       style: @AmberSubGroup, layout: row, gap: 12, align: center, justify: center
-      [vertex_gemini: "Gemini Platform" | "Gemini 4 / 3.8 Flash"] { style: @ProductCard, width: 188, icon: "GeminiPlatform" }
+      [vertex_gemini: "Gemini Platform" | "gemini-4-argon / gemini-3.8-flash"] { style: @ProductCard, width: 198, icon: "GeminiPlatform" }
       [vertex_embed: "Embeddings" | "gemini-embedding-2"] { style: @ProductCard, width: 182, icon: "AIPlatform" }
     }
 
@@ -184,7 +185,7 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 [vpc_router_nat] --> [ServerlessProfile] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
 [vpc_router_nat] --> [KubernetesProfile] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
 [ComputeProfilesCol] --> [SreAndFinopsCol] { color: $BusStroke, strokeWidth: 1.8, dashed: true, sourceAnchor: "right", targetAnchor: "left", curve: "step", label: "Telemetry" }
-[SreAndFinopsCol] --> [SovereignGuardrails] { color: $GcpGreen, strokeWidth: 1.8, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
-[Zone3_Compute] --> [StorageAndLakehouse] { color: $EmeraldTeal, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Storage API", sequenceBadge: "3", badgeFill: $EmeraldTeal, badgeFontColor: $SurfaceWhite }
-[Zone3_Compute] --> [VertexAiPlatform] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Model Armor", sequenceBadge: "4", badgeFill: $GcpBlue, badgeFontColor: $SurfaceWhite }
+[SreAndFinopsCol] --> [SovereignGuardrails] { color: $GcpGreen, strokeWidth: 1.8, dashed: false, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
+[Zone3_Compute] --> [StorageAndLakehouse] { color: $EmeraldTeal, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Storage API + RLS", sequenceBadge: "3", badgeFill: $EmeraldTeal, badgeFontColor: $SurfaceWhite }
+[Zone3_Compute] --> [VertexAiPlatform] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Model Armor Floor", sequenceBadge: "4", badgeFill: $GcpBlue, badgeFontColor: $SurfaceWhite }
 [Zone2_Governance] --> [ResilienceAndKms] { color: $GcpGreen, strokeWidth: 1.8, dashed: true, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "CMEK & WORM" }

@@ -1,8 +1,9 @@
-# 🏗️ Schémas d'Architecture Officiels (Dendrite v3.3 Bento Matrix & GCP Draw)
+# 🏗️ Schémas d'Architecture Officiels (Dendrite v3.3 Bento Matrix, 3D Flygram & GCP Draw)
 
-Ce document centralise les **schémas d'architecture as-code** de **GCP AI Foundation Blueprint — Landing Zone & M1L1 Agentic Harness** selon deux standards complémentaires :
-1. **Dendrite v3.3 (Executive Standard 16:9 — Bento Matrix)** : Schéma haute-densité validé sans collision géométrique, exportable en **SVG interactif** et **Draw.io / Lucidchart (`.drawio`)**.
-2. **GCP Draw DSL** : Spécification déclarative rapide importable dans les outils de schématisation Google Cloud.
+Ce document centralise les **schémas d'architecture as-code** de **GCP AI Foundation Blueprint — Landing Zone & M1L1 Agentic Harness** selon trois standards synchronisés automatiquement avec le code Terraform live (`scripts/sync-diagrams.py`) :
+1. **Dendrite v3.3 (Executive Standard 16:9 — Bento Matrix)** : Schéma haute-densité validé sans collision géométrique, exportable en **PNG Retina 2x**, **SVG interactif** et **Draw.io / Lucidchart (`.drawio`)**.
+2. **3D Interactive Flygram JSON (`docs/diagrams/foundation_blueprint.flygram.json`)** : Représentation topologique 3D interactive (5 zones, 23 nœuds, 29 flux animés, 12 règles de sécurité et visite guidée en 7 étapes) générée de façon déterministe depuis les fichiers `.tf` et manifestes Kubernetes.
+3. **GCP Draw DSL** : Spécification déclarative rapide importable dans les outils de schématisation Google Cloud.
 
 ---
 
@@ -10,9 +11,34 @@ Ce document centralise les **schémas d'architecture as-code** de **GCP AI Found
 
 | Format / Outil | Fichier / Lien Direct | Usage Recommandé |
 | :--- | :--- | :--- |
-| **🎨 Ouvrir dans Dendrite Studio (1-Click)** | [**Launch in Dendrite Studio ↗**](https://dendrite-758054785671.cr.gclb.goog/?src=jetski#z=zVr9ctu4Ef9fT4HRpZ5kzpIlSrZlz7RzlPwR13asmD67vTTDgUiQwpkidCBpx7lmpg_Rd-n_fZQ-SXdBkIQoOf5ILncZTyQC4O5vv3dhSxb7TJ5J-G-XxMJnSSvgMkkbPpfMS7mId4kvbuOGJ-IkJYfefBhljPyZNL_r0u0eGzSrnUPJWJxvsQHrsWJrf8YkjfwLRiO12_F3-oPyxT0qr52IpjlRq2N1rX6x52STC_YhVTubwVZvq3xrRKU_FAhbbfrU91in2BxmiZNKcZ2T7PX63c3NiqQMqMeuplxzDNS_ZsNJ7yJGfjicCjj1ayPgUbRLUknjZE4li9N1kiiaV9xPp7uks04CEacjEQlZOzenvs_jEM40PhVkbekhRy_NJDsXouIAAAYBDfxmQV9TbH7nWf52sNms8e22N9fJREl-Tn2eJbC0td4oeVrWOgnpHFYHCwhBD16_0-8181WHf2T54YhOWHTFeDhNd4Fw5K83uIdmbx4KEUZsFIkM0eGifmtQyTVmks9YyuRPImaGUGwQdAK2LNSATvrB4DFCWYZQKEsu1NaCUC9K5zGl6m6ukKqCvP-BeRl6dg1y4IHXbi1DDrYoozu_K-RDccNkTGOP1dW8FfQZXaHmrrez8yjfWY25_-WYz1kiMrmEOGDBNkTqspZ9Zu30flctjxn1ppByDqXI5gsB6ve8QR2yDxxY_NLY7lqv6vCXwHdM8P0CfOcx4HufdxFMvivAe4xRf8mrS_Dldrf_RPDWVwRvzyZMrtL8DuvT7fs1X2w_GXypeesrgPdSIbEeAfBbzX0ADKb69BY4bC7QC7P41IR6UVW0h0QZAL3VmJNscmDs6PKZH69k0af0Qqe9KirWGym8aUc8xEoQsSAFNePSZbE2474fQYZX1WIsEp43C8VZs1wYJRG9JZlSaCmwaGbMiD4p_MxL64oc_GEViXr7Y6ryEGS4pXevs4nW5oQm8Lap4vVCw1bHcNXtTl2ZuuGradJa0ER_pR4q1L2OidoCnKom_JD3F65qMFz7yD0QWexTlN1FnnPJY-yTUp5GrGxHiDpO7CNSHSfV8f_969_AonUKgsLZExojV6L4vWSZFHPWumVJ2n3VbCSorN3l1qwR0TuRgTZmNJX8QwO6OgrO8q7R_Nglxg_Yq_mxR_DHyn_USp8YP83G-0YCSsD3m912ZxBIMKjxrdPe2bzn2_uGSlFWR6sL_--6ZcMFmkFkoBiAUiqp2yY_MSlaFzLDztsPGaneWCNHcShZkjQbU0j7EAi52ZsJdESSp3etWxqQ__6HxCy9FfIaVQdP4D2o5UpjC01fqS4pbo3Wk-a-7UFHjIH4M8DhwV2x0HinPsBmCXOzhElQUHO_XCI_4lKT_JM0X19cjB0wOocXkuZ78isp7Vbk3dzXgIB-61Pjnad8isqZkC7IBHvabXCFXNkHivbZle2MyYWYg8uCcpy3J3zjb46zwMWMGVLGzFbJU9FVZBXjMBITGrnRBB1WfSe5BCdDxdJhElq5CGxA3uwfIlPn5EF-3Z0avxNB_SGNoCEEEym-nM7duRQf7kpRj-wxGeNKztcD1_fJkHpQOn1ydrQ3ehLbPPiOfLAC-EnJUrsGHEB2tj_jEIzaXZDtHptwGkOyRD8ane4f4-dY8hvIUA-rGTNLIbaYzbOU7cchjxmy_2RERc_V20ZM9KqYsNoFS1KcWyPnLOSQ0-7qoaA8R2YxAg1hgoQPKsF1qZe2ZPlOAXthllgRCdYjIuFm7rnQ98B3N6YIoQALOe5yPPpHvKZz3hv7IleqGs1xT2nTsfFj743y2xLZYg0o9XjJZZrRSLPQs10Dxn5P8rk25QgQipmif8vTaak8nYBtzwP3BbmyVLSA-3oFj7zcPz8_O3fcszcnf9-wT06gLYMUTCDnQCr1Uua3Q0WEznnS9oDJXNNG-KVNtZXAJ6DcswRqkSkYDuhYZnNdeyLKZrExt2h1A0OWelNNsQo7TdSoK8WKvUuM6NxjM0Felt6wtuwFr8yEaEwOpf_2sUKvyI7Wwz6R5y9g7N5YZUSfA44bq-4C3xNvnrkcG4gHA3rQX8wjQFGFciGbC7LBnq0fqyBBnkezWZbSSaRiYgQ2jLP5I1hWOaQgW1Gtwvg4gwkAyg77jIGGYCAchKFZicnxIAHz5I7SgkC93xo-TabMz3ukr2EbYOai7895JDBcD4_3iV08K00VAfMG79PAQJj4nmQcIKnsgkU4glwP5oXVK_1EqjQMzChvFccSsvHIzG5Y5cg-zQ2xmFMtt7p0MNKqVaXVXhszVHVqnTjn-xAoBzw-my-1GAAzrAiCB4kJVOsbOuERSIILAY8FvlcG-sKlx6rk-rCxdPRLZsf-gaL_hGRSJ1-E5UzEHFoP1c7q0Dwtl5RN-uSQxaAcaJdDliYoXXczIeOdzUf0FoPFGDVJl51NJMLQ5H-SPyvmw7fE4fE1-N2pTU4ZJt6ncy0JAsvcMO4kQ2FKlkOYxAqWucnJZmdje3Njp7PR7XT-9HSeJcXKE8t4P8zgVUl5lBiJocoGC45ouJB5KXKfmTtLZp5B3EZ59whcTvGJ6BZPRTdknRRa6Z_bEG9_BUwTCI5r-O7sjR-WuleFuaJc9Y7QhUPNcmc0piFex0OziAsJxNT4grzNWMYUgKKPskPAS5yUhrpRv6DJdfIkBDmH05yjAoHdSOK5IeQvbBfGo5YzQgCQ0lSRRgD3lvOn8Z5yFvmjKfOuiwRUpZ--u0dTCmatUk-_Sj39NsFtwGUf1RMNjIS0BdkmqMZDUE054VzPknym8a6zecuXlbOYF5a1GXAdXQZGFLw8Kac5PcpVH-_vG38KZ4YwBj1DKjqh12wqYO4xnHk_9uTdHHRaiHbJcMAh-Jbh0gtXZc8uYV7iAhQIaRgHqpDWAJWNfxye2JBCxtDWP6OAKXolOXCrCQ9_yZi8cyMQHQ4MefgWn4uMBSZBQAykUxcFD7uxuhrS7CpqlRddMpmyDzYfRzQNhJwZqs793ddJeo3sl1zvvyT4Gmq_UZDckMGYxLHMqy-kQKh0odf6kE567QE5iKB7eZIucgIVzU8lX6Vc9LRKycgxh9MqVd-yHsHPqrq6I5NXoX0IJo4zu4fufjwzs_YI3VyA2vd4AqMik9Bmepi8776yuvNSCQFfOvjxqZP7Msq90_HR7Zyzg4srGzqXDfLaOX2SlwO53LlVMnF96UInNkN_VAso4rlidXV2foq8sFX8vhiQyeUjuBkjuKNTGExHUCL8kZKyat2WblTek1brL6R-FYIcvQcu90ieCO3Ym6oKKDG14qUlldABlMv6ehJQ3aBdwZRzvKpnEOhg9yGFdgFvpGBtgt8P8qvbkmm-uHDLavxqdvkSR8tT3rD8xpIs3OZo3uUtyzfgXbvu0wgWrjueg2IiUhjul2HA_LJsS3WXDY_VleIKA1vPNvDizYeWcGlU_wa6XglkaST9BkCWbz4KrSyOMCaU8q8dln53OqgPv18S14UvXLCIgUfmxXYZV452uW2vKU915qsAf3nQGOGRg1luu0wwxl-n_DbBo_kTe3y0Inp6tehZgPNgBK2St974fLMsYQ5Ky4L2n50m6tcRWs56i_FYD_tsSDxLcDWQrRGs8uCF_wc) | Visualisation interactive plein écran, zoom vectoriel, export PNG/SVG/Draw.io en 1 clic |
+| **🎨 Ouvrir dans Dendrite Studio (1-Click)** | [**Launch in Dendrite Studio ↗**](https://dendrite-758054785671.cr.gclb.goog/?src=jetski#z=zVrrctpIFv7PU3Qx2ZRdA1gIsMFVuzUyxsRlMAQRe3ayKVUjtUBroWZbki-ZTdU-xL7L_t9H2SfZc7p14-LYTjKZSVEBult9vnO_YMECh4mRgP-OScAdFlZdT4RRyfEEsyOPB8fE4XdByeZBGJG-vTrxY0b-TMo_1OlRg7XL-U5fMBaoLdZmDZZu9ZZMUN-ZMurLXc3pNNvZg6dU3Jg-jdSluqbX9Wa6Z8azKbuP5E7LPWwcZk91qXBOOMKWmw51bKalmydxaEaC36grG41mvdXKrxQutdn1wksouvJfuWRGDz4jP_UXHE79WnI93z8mkaBBuKKCBVGFhPLOa8-JFsdEqxCXB1GX-1xsnFtRx_GCOZwpfUqvNYSNFO0oFmzCeU4BALRd6jrl9P7kxvIPtu4cua3yBt16rVUhM8n5hDpeHMLSYaWU0dT1CpnTFay21xCCHOym1myU1arpfWTqsE9nzL9m3nwRHcPFvlMpeTaqvdznfO6zrs9jRIeLyVPtnK8xE96SRUz8wgNWYIq1Xc1l20y16azptp_DlF5gCnlRTB2uMfUqM54iV_XWDq5yyL17Zsdo2RuQXRus9nAbsntIGe38rpD7_JaJgAY22xTzodtkdIeY63an8yzb2Y25-fWYJyzksdhC7DL3CDx1W8oO0zuN31XKY0btBYScvuDxas1BnYbd3oTsAAUW7BW26_r-Jvwt8FoRfDMFrz0HfOPzJoLBdwd4mzHqbFl1Bj7brjdfCF7_huCN5YyJXZLvsCY9elzy6faLwWeS178BeDviAvMRAL9LqLeBwCI5fQgGqxh6VUw-G0y9yjPaU6y04b7dmMN4dlbYSdKnOp7zkpxKFrTaLq-olCJ40vC9OWYCn7kRiBmXrtK1pec4PkR4mS3GPPRUsZCeLaaLQkpEawkXFEoKTJoxK3if4E5sR5uCbP9hBYly-2OKsg883NGHN_EskeaMhvB0UcSVVMI6ukAq4SNtU5hJwbchSX1NEs2dcshRN7Qiah1wypzwk6ovLFlgWMa5dcbjwKHIu4U0V8ILsE6KvMhnWTlC5HFinJP8OMmP_-9f_wYS1SEwCmcHNECqRNLbY7HgK1a9Y2FU3y-XQhTW8XZpVvLpA49BGksaCe--BFUdBWN5Xyp_rJPCC_RV_tgg-NLVS640SeFVLn0ohSAEfL5cr2ltV4BCC5-0Wqf1yKcPJRmidC0RF_5ft7KCCySDyEAwACUTUr1GfmGCV6cixsrbmTOSP_GanAdzwcKwXFpA2AdHUGovh1ARCS96qN5Rl_z3PyRg0R0XNyg6-AbWg1LOJbZW9GXiEvyuUHpSZds2VMToiH8HOJ77kC6U3ss30FnIrDhkAgRU7mVL5B0ulck_SfnNdDo2QekePBCWP5BfSaa3NO4qW4MLkqc-ld7b0qaoWHJhAU-wl5gNrpBr40zePbo2zDHpTkxy26g1QDzm24F38LNprtEpeg1JvUZrZ1TlzfJiSXru8xn1LX-GJis_E8XD4EQSNZmAYs4HLZDLXh-JmoMn6dU7h-v0Bpw6J9SHkhCUJOl6dGWtBL9_yJg9N8ZkjCuKrg3G75ATakPydMjo_LT7IrLK_c4d0ANYSkYyMQ44gOQMZ-mBOyYGg2RP2cyjAYRLtKTusHeB72Ph3UKMelrMGFtStvlyFUesF8y9gCH5TwW_aFjJdsErGrlX6LWUJEnOVUhPegLIf8LmHkS3h02nWHcCaVEiDvDzHDpLeKMCTJraUVVkN6TMrPUYOzxEf4aH3K5sC-oh-GwFFAGlLEDsuxp3_xaA6VyPyUESES-NqdIzrEEEhpfe1GragS4lD7v4dnopbTvDuZ4pMllfeSKKqZ8QTDrAksNCW3irRN1dwMuXiITsKXqSmrYPyosWmbyTqG3YNkgbmI4jXh2bRiVHTfZ6k8loYlqjy8FfD4zBYD_dNDEsMXLNZsqOyd5l7-ep9WY0tiajd9Pzy741HJ32NtiFxyHsE9AuhG87Yk5tLjHQlRfWbIC8V-90ao3DWr3VqDUPGoB4lYBF8WR2lVgKUIaig4WQEYuCwzEBJnulWZv78TIodE-JcgECi-xFcmPu-smlheyWrhjHpBAhTtmSk73M9l5v29x-MSwX-pfMh5qqyd-K0frTFqiiKBC2bvUsqkwAx62ufFvOiKQJ_EjsVWx5WMY8HVS09VgGN8pwkvJmAW-wZyRfcwdFmufLZRzRmS89sAtaDeLVM0jqGcn02vzWPJRcxNCHgN-zzyjoBBSE7TiUTAG5aIegHmUoVQgLj2vDoeGCOapS-xa6AWIWOtPK8zkGh_5Fjxjpdymp1AMxYF15IeS9YXdMTPCNGb9_hsjy0At3SwVhOPQh8YCeYfU6-UbynABUqVdNj4VIejIC24BFCKNMZoVqSF-Ud86NoVLResTXrXwoUgj6eh70GzWMlPmpCjEnPXChMy8YrbZKIIA4zy8E4HwG1cQtnXk-sIYLrhdwfC4LAWtDmV1B_mk1JnFBMCNwzuT9Lwgzm9enDrvkgQelkSy3E6cdZktSSU3SZwEIB8r5OYuknuqtkIw7rWekZH3de4tXZ5WXz-fzIv2B-i6Jn7wlphfcgFkMDTJkGKRfTjW7EEgqxVizGJnJSJ5Ap5iSVConLe3gqHXQ0Q7qmvanl9PMbswtMYsE_RgeFdTzw0LIyOPEmiEWTKg4tHlMzdqWmpfcYb6qboHKEL-RpABFZn0Ovr4HDdV4YEzPRpPhATj-PirZPB0_zXYzd3x5dV7aQpsA6cxa0oDO8fcCqGVxAYuo8ZS8jVnMJIK0zDPmAJiYEZ0nRdSUhjfhixAoCkNFUYLAsii0rTmENqxUxt2q2UUAEO1k_kYAj-b-l9FeeMx3ugtm36QRKI8_TeuURhT0mseeZh57mjWC2xUyMfqqjMEg8hrsYDPuQAdLqxB83LybBUFlDdnNMlQtmH0Tr6qOyG2nOF_daFkraEHQUeGsJ2s-k84zf_vwWLeW2jZ4NUgdItOA3rAFhzatYNu9wBYPK5CwZBRYu2LYjxF8CnrtycAsttjF-d4XZzw7tAAQ-Dl0MLmfJzCl3t-dDAzZX0ArgtXuYIwdr8o7L69LspvB6mbe_B8xEw-WD7KAAyfe_C1-V-YGqBiwKEccKusNTGJ0B0_bejHN5nfmpnbFRMTuDW_s08jlYlnQgHIKJwnlr0kvR_DoqONb6OFWQrLmDFo9D6sD-YGkCKVE1Ga1WaViDhZ9QJKFRq1ddX0ohZ4hmLzDVhRyAp8yEFLqaI0Z70XymU6q-tP02oUS8bxIK1UFOJyHYwgbXeJiWQz0XXQFDjo49ULofZmAmtXGeP_wjWWvsisEhcz8L4ambKsl3x3NkWF-dDa9NqDYOSBvzOEzWM9tEK5T9i4DjuUIC6q5JRqnXEAWJ5LUNeQVpIV1549px0-unkGtUNulkRFaLUgqTldymVd7W0OiD6Ra_QvZnO4gRfuJeSVRwdII7IVMmgLDL85hwUBZlC0nE1dAdYt6BVWu8NcHBr4Pej-hUGHgkA3WZvj5TE2jM6JqcW1wXPi1eXsulfCTjYx-Y07WxlMJ7Wxs9B1ob0wwEwRr85svQTHjUQSpfQsGNEPbupTjefiaT0l3KFj_YgWvD20SDrf6_u8g651Atvrb7wBke4ySSmW96ylCyf6AY-vn4PZmJ_01fp3awpT5DCxSZd5tXArtdqW_ITxZzH8OsEv98KsQpz5U8BaFbbtSK2Ir_P3Nb-NLCX1ijM8hF0Dts8OlGhsutQbqSbfaxfVmafTdQkeh4SKy2drBbvOLI8jmcCPhdrP6eKnx7fSWL2JfdnevCRYAYJH_Bw) | Visualisation interactive plein écran, zoom vectoriel, export PNG/SVG/Draw.io en 1 clic |
 | **📐 Source Dendrite v3.3 (`.dendrite`)** | [`docs/diagrams/foundation_blueprint_v3.dendrite`](diagrams/foundation_blueprint_v3.dendrite) | Code source déclaratif YAML/DSL Dendrite v3.3 (grille Bento 16:9, icônes GCP officielles) |
 | **🧩 Export Draw.io / Diagrams.net (`.drawio`)** | [`docs/diagrams/foundation_blueprint_v3.drawio`](diagrams/foundation_blueprint_v3.drawio) | Fichier XML natif importable dans **Draw.io**, **Lucidchart** ou **Google Slides** |
+| **🧊 Topologie 3D Interactive (`.flygram.json`)** | [`docs/diagrams/foundation_blueprint.flygram.json`](diagrams/foundation_blueprint.flygram.json) | Spécification 3D Flygram (5 zones, 23 nœuds, 29 flux animés, 12 règles Zero-Trust, 7 étapes guidées) |
+
+---
+
+## 🔄 Routine Automatisée de Synchronisation Architecture ⇄ Diagrammes (2D + 3D)
+
+Chaque évolution des fichiers Terraform (`*.tf`) ou des manifestes Kubernetes (`examples/03-sample-app-manifests/*`) est introspectée de façon **100 % déterministe** par [`scripts/sync-diagrams.py`](../scripts/sync-diagrams.py) (bibliothèque standard Python uniquement, zéro dépendance externe). Ce script maintient alignés en une seule commande :
+- `docs/diagrams/foundation_blueprint_v3.dendrite` (schéma 2D Bento Matrix 16:9),
+- `docs/diagrams/foundation_blueprint.flygram.json` (scène 3D interactive Flygram validée sur le schéma, les espacements 3D, les barrières et l'hygiène publique).
+
+```bash
+# 1. Inspecter l'empreinte topologique extraite des fichiers Terraform live
+make diagrams-summary
+
+# 2. Régénérer les deux représentations (2D Dendrite + 3D Flygram JSON) depuis l'IaC live
+make diagrams-sync
+
+# 3. Vérifier zéro dérive et zéro violation d'hygiène (également exécuté par verify.sh et GitHub CI)
+make diagrams-check
+
+# 4. Installer le hook Git pre-commit local (bloque les commits avec dérive diagrammes/Terraform)
+make install-hooks
+```
+
+Le sous-agent spécialisé **[`diagram-sync-architect`](../.agents/agents/diagram-sync-architect.md)** orchestre cette routine de bout en bout (regénération 2D/3D, compilation `.drawio` / PNG Retina et vérification visuelle sans chevauchement).
 
 ---
 
@@ -24,15 +50,17 @@ Ce document centralise les **schémas d'architecture as-code** de **GCP AI Found
 
 ## 1. Spécification Dendrite v3.3 (`docs/diagrams/foundation_blueprint_v3.dendrite`)
 
-> **Sous-titre exécutif** : *12 Modules Terraform Production-Ready, Cloud Armor WAF + Cloud Run Serverless NEG / Scoped IAP, Direct VPC Egress (`cpu_idle`), GKE Autopilot (`ai-workloads`), Bastion CMEK + Backup VM, BigQuery `rag_embeddings`, Cloud KMS (`SOFTWARE`/`HSM`), Model Armor + Agent Engine Staging + Cloud Tasks PT Queue, GenAI Observability & VPC-SC Private DNS (`restricted.googleapis.com`)*
+> **Sous-titre exécutif** : *12 Modules Terraform Production-Ready, Cloud Armor WAF + Cloud Run Serverless NEG / Scoped IAP, Direct VPC Egress (`cpu_idle`), Cloud Secure Web Proxy (L7 Default-Deny), GKE Autopilot (`ai-workloads` + gVisor MCP Sandbox), Bastion CMEK + Backup VM, BigQuery `rag_embeddings` + RLS (`allowed_principals`) + Ingestion SA DLP, Cloud KMS (`SOFTWARE`/`HSM`), Model Armor Floor Settings (`AI_PLATFORM` + `GOOGLE_MCP_SERVER`) + Agent Engine Staging + Cloud Tasks PT Queue, GenAI Observability & VPC-SC Private DNS (`restricted.googleapis.com`)*
 
-Pour re-compiler ou inspecter ce schéma en local (0 overlap, 0 clipping), utilisez votre binaire de rendu Dendrite v3.3 sur le fichier source :
+Pour resynchroniser puis inspecter ce schéma en local (0 overlap, 0 clipping) :
 ```bash
+make diagrams-sync
 node <DENDRITE_RENDER_SCRIPT> \
   --input docs/diagrams/foundation_blueprint_v3.dendrite --inspect
 ```
 
 ```yaml
+// Auto-synced from Terraform IaC (fingerprint: ce6410128ba2c353)
 renderOrder: nodes-first
 direction: down
 
@@ -99,7 +127,7 @@ Style @ProductCard {
 }
 Style @GatewayHubCard {
   base: @ProductCard,
-  width: 204, height: 70, strokeColor: $GcpBlue, strokeWidth: 2,
+  width: 212, height: 70, strokeColor: $GcpBlue, strokeWidth: 2,
   fontSize: 14, subFontSize: 10.5, iconSize: 30, padding: 12
 }
 
@@ -122,7 +150,7 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
     style: @PerimeterZone
     layout: row, gap: 18, align: center, justify: center
     [enterprise_users: "Enterprise Users" | "HTTPS Clients"] { style: @ActorCard, icon: "Users" }
-    [cloud_armor_waf: "Cloud Armor WAF" | "OWASP Top 10 & SQLi/XSS"] { style: @ProductCard, width: 206, icon: "CloudArmor" }
+    [cloud_armor_waf: "Cloud Armor WAF" | "OWASP CRS v3.3 & SQLi/XSS"] { style: @ProductCard, width: 208, icon: "CloudArmor" }
     [global_lb: "Global HTTPS LB" | "Serverless NEG & SSL"] { style: @ProductCard, width: 196, icon: "CloudLoadBalancing" }
     [iap_proxy: "Cloud IAP Proxy" | "Scoped Backend OIDC"] { style: @ProductCard, width: 196, icon: "GoogleIdentity" }
     [iap_bastion: "IAP Admin Bastion" | "Debian 13 · CMEK · Private"] { style: @ProductCard, width: 214, icon: "ComputeEngine" }
@@ -130,14 +158,14 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
   Zone @Zone3_Compute {
     area: "z3"
-    title: "2. Private Compute & Registry"
-    headerRight: "cloudrun · gke · artifact-registry"
+    title: "2. Private Compute, Egress & Registry"
+    headerRight: "networking · cloudrun · gke · artifact-registry"
     style: @ExecutionZone
     layout: row, gap: 28, align: center, justify: center
 
-    [vpc_router_nat: "Private AI VPC\n& Cloud NAT" | "Direct VPC · PSA · DNS"] {
+    [vpc_router_nat: "Private AI VPC\n& SWP / Cloud NAT" | "SWP 10.10.240.0/23 · NAT · DNS"] {
       style: @GatewayHubCard, icon: "VirtualPrivateCloud",
-      description: "Custom VPC with Private Google Access, auto-PSA, Cloud NAT (ERRORS_ONLY/ALL), and restricted.googleapis.com private DNS"
+      description: "Custom VPC (10.10.0.0/20) with Private Google Access, auto-PSA, Cloud NAT (ERRORS_ONLY/ALL), Cloud Secure Web Proxy (NEXT_HOP_ROUTING_MODE 10.10.240.0/23), and restricted.googleapis.com (199.36.153.4/30) private DNS"
     }
 
     Zone @ComputeProfilesCol {
@@ -145,16 +173,16 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
       Zone @ServerlessProfile {
         title: "Profile A: Serverless Demo (cloudrun & artifact-registry)"
-        style: @PeachSubGroup, width: 410, layout: row, gap: 12, align: center, justify: center
-        [cloud_run_v2: "Cloud Run v2" | "Direct VPC + cpu_idle"] { style: @ProductCard, width: 184, icon: "CloudRun" }
-        [artifact_reg: "Artifact Registry" | "Immutable · Cleanup"] { style: @ProductCard, width: 186, icon: "ArtifactRegistry" }
+        style: @PeachSubGroup, width: 422, layout: row, gap: 12, align: center, justify: center
+        [cloud_run_v2: "Cloud Run v2" | "Direct VPC + cpu_idle"] { style: @ProductCard, width: 190, icon: "CloudRun" }
+        [artifact_reg: "Artifact Registry" | "Immutable · Cleanup"] { style: @ProductCard, width: 192, icon: "ArtifactRegistry" }
       }
 
       Zone @KubernetesProfile {
         title: "Profile B: Sovereign K8s (compute-gke)"
-        style: @PeachSubGroup, dashed: true, width: 410, layout: row, gap: 12, align: center, justify: center
-        [gke_autopilot: "GKE Autopilot" | "Private Nodes + CMEK"] { style: @ProductCard, width: 184, icon: "GKE" }
-        [workload_id: "Workload Identity" | "ai-workloads / OIDC"] { style: @ProductCard, width: 186, icon: "IAM" }
+        style: @PeachSubGroup, dashed: true, width: 422, layout: row, gap: 12, align: center, justify: center
+        [gke_autopilot: "GKE Autopilot" | "Private · gVisor MCP Sandbox"] { style: @ProductCard, width: 194, icon: "GKE" }
+        [workload_id: "Workload Identity" | "ai-workloads · RO + ai-ingestion-sa"] { style: @ProductCard, width: 196, icon: "IAM" }
       }
     }
   }
@@ -168,38 +196,38 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 
     Zone @SreAndFinopsCol {
       style: @Ghost, layout: column, gap: 12, align: center
-      [cloud_monitoring: "Cloud Monitoring" | "4 GenAI Widgets · 15s P95"] { style: @ProductCard, width: 208, icon: "CloudMonitoring" }
-      [cloud_logging: "Cloud Logging" | "BQ Sink + MA Metric"] { style: @ProductCard, width: 208, icon: "CloudLogging" }
-      [finops_budget: "Cloud Billing" | "FinOps 50/75/90/100%"] { style: @ProductCard, width: 208, icon: "CloudBilling" }
+      [cloud_monitoring: "Cloud Monitoring" | "4 GenAI Widgets · 15s P95"] { style: @ProductCard, width: 212, icon: "CloudMonitoring" }
+      [cloud_logging: "Cloud Logging" | "BQ Sink + MA Metric"] { style: @ProductCard, width: 212, icon: "CloudLogging" }
+      [finops_budget: "Cloud Billing" | "FinOps 50/75/90/100%"] { style: @ProductCard, width: 212, icon: "CloudBilling" }
     }
 
     Zone @SovereignGuardrails {
       title: "Sovereign AI Governance"
       style: @GreenSubGroup, layout: column, gap: 10, align: center
-      [model_armor: "Model Armor" | "Prompt Inj. / Jailbreak / SDP"] { style: @ProductCard, width: 234, icon: "ModelArmor" }
-      [secret_manager: "Secrets & PT Queue" | "CMEK · Agent Staging · Tasks"] { style: @ProductCard, width: 234, icon: "SecretManager" }
-      [vpc_sc_gate: "VPC-SC & Priv DNS" | "restricted.googleapis.com"] { style: @ProductCard, width: 234, icon: "ShieldCheck" }
+      [model_armor: "Model Armor" | "Floor (AI_PLATFORM/MCP) · SDP"] { style: @ProductCard, width: 244, icon: "ModelArmor" }
+      [secret_manager: "Secrets & PT Queue" | "CMEK · Agent Staging · Tasks"] { style: @ProductCard, width: 244, icon: "SecretManager" }
+      [vpc_sc_gate: "VPC-SC & Priv DNS" | "restricted.googleapis.com"] { style: @ProductCard, width: 244, icon: "ShieldCheck" }
     }
   }
 
   Zone @Zone4_DataAI {
     area: "z4"
-    title: "4. Data & AI"
+    title: "4. Data, RAG Security & AI"
     headerRight: "data-ai-foundation · security-kms · backup-dr"
     style: @ResourceZone
     layout: matrix, cols: 3, sizes: ["1fr", "1fr", "1fr"], gap: 18, align: center
 
     Zone @StorageAndLakehouse {
-      title: "Encrypted Data & Vector Store"
+      title: "Encrypted Data & Vector Store (RLS)"
       style: @AmberSubGroup, layout: row, gap: 12, align: center, justify: center
-      [gcs_rag_bucket: "Cloud Storage" | "UBLA + PAP + CMEK"] { style: @ProductCard, width: 184, icon: "CloudStorage" }
-      [bigquery_lake: "BigQuery" | "BQ · rag_embeddings"] { style: @ProductCard, width: 188, icon: "BigQuery" }
+      [gcs_rag_bucket: "Cloud Storage" | "UBLA · PAP · DLP Ingestion"] { style: @ProductCard, width: 190, icon: "CloudStorage" }
+      [bigquery_lake: "BigQuery" | "rag_embeddings · RLS ACLs"] { style: @ProductCard, width: 194, icon: "BigQuery" }
     }
 
     Zone @VertexAiPlatform {
       title: "Managed GenAI & Embeddings (europe-west1)"
       style: @AmberSubGroup, layout: row, gap: 12, align: center, justify: center
-      [vertex_gemini: "Gemini Platform" | "Gemini 4 / 3.8 Flash"] { style: @ProductCard, width: 188, icon: "GeminiPlatform" }
+      [vertex_gemini: "Gemini Platform" | "gemini-4-argon / gemini-3.8-flash"] { style: @ProductCard, width: 198, icon: "GeminiPlatform" }
       [vertex_embed: "Embeddings" | "gemini-embedding-2"] { style: @ProductCard, width: 182, icon: "AIPlatform" }
     }
 
@@ -219,9 +247,9 @@ Zone @Google_Cloud_AI_Foundation_Blueprint {
 [vpc_router_nat] --> [ServerlessProfile] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
 [vpc_router_nat] --> [KubernetesProfile] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
 [ComputeProfilesCol] --> [SreAndFinopsCol] { color: $BusStroke, strokeWidth: 1.8, dashed: true, sourceAnchor: "right", targetAnchor: "left", curve: "step", label: "Telemetry" }
-[SreAndFinopsCol] --> [SovereignGuardrails] { color: $GcpGreen, strokeWidth: 1.8, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
-[Zone3_Compute] --> [StorageAndLakehouse] { color: $EmeraldTeal, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Storage API", sequenceBadge: "3", badgeFill: $EmeraldTeal, badgeFontColor: $SurfaceWhite }
-[Zone3_Compute] --> [VertexAiPlatform] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Model Armor", sequenceBadge: "4", badgeFill: $GcpBlue, badgeFontColor: $SurfaceWhite }
+[SreAndFinopsCol] --> [SovereignGuardrails] { color: $GcpGreen, strokeWidth: 1.8, dashed: false, sourceAnchor: "right", targetAnchor: "left", curve: "step" }
+[Zone3_Compute] --> [StorageAndLakehouse] { color: $EmeraldTeal, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Storage API + RLS", sequenceBadge: "3", badgeFill: $EmeraldTeal, badgeFontColor: $SurfaceWhite }
+[Zone3_Compute] --> [VertexAiPlatform] { color: $GcpBlue, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "Model Armor Floor", sequenceBadge: "4", badgeFill: $GcpBlue, badgeFontColor: $SurfaceWhite }
 [Zone2_Governance] --> [ResilienceAndKms] { color: $GcpGreen, strokeWidth: 1.8, dashed: true, sourceAnchor: "bottom", targetAnchor: "top", curve: "step", label: "CMEK & WORM" }
 ```
 

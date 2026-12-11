@@ -1,0 +1,1380 @@
+{
+  "format": "google-cloud-flygram",
+  "formatVersion": 1,
+  "id": "gcp-ai-foundation-blueprint",
+  "title": "GCP AI Foundation Blueprint",
+  "subtitle": "12-Module Zero-Trust, Sovereign & Agent-Ready Landing Zone (europe-west1 · EU Residency)",
+  "category": "AI & Generative AI",
+  "language": "en",
+  "tags": [
+    "Vertex AI",
+    "Model Armor",
+    "GKE Autopilot",
+    "Cloud Run v2",
+    "Cloud Armor WAF",
+    "IAP",
+    "BigQuery Vector RLS",
+    "Secure Web Proxy",
+    "CMEK / HSM",
+    "VPC-SC",
+    "Backup & DR WORM"
+  ],
+  "summary": "Complete 12-module Google Cloud Terraform AI landing zone (topology fingerprint ce6410128ba2c353) combining Zero-Trust Edge WAF/IAP, zero-public-IP VPC networking with Secure Web Proxy L7 agent egress controls, two isolated compute profiles (Cloud Run v2 Direct VPC vs. GKE Autopilot + gVisor MCP sandbox), infra-enforced Model Armor Floor Settings (AI_PLATFORM & GOOGLE_MCP_SERVER), Vertex AI (gemini-4-argon, gemini-3.8-flash, gemini-embedding-2), separated Cloud DLP ingestion with BigQuery Vector Row-Level Security, 90-day CMEK/HSM encryption, GenAI observability, and immutable WORM Backup & DR vaults.",
+  "builtIn": false,
+  "status": "personal",
+  "prompt": "Visualize the 12-module GCP AI Foundation Blueprint (europe-west1 / europe-west4 DR, fingerprint ce6410128ba2c353): External HTTPS LB with Cloud Armor OWASP CRS v3.3 WAF and backend-scoped IAP, zero-public-IP private VPC (10.10.0.0/20) with Debian 13 CMEK Bastion, Cloud NAT, Private DNS restricted.googleapis.com (199.36.153.4/30), and Cloud Secure Web Proxy (10.10.240.0/23), dual compute workspaces (Profile A Cloud Run v2 Direct VPC + Profile B Private GKE Autopilot with gVisor MCP sandbox), Model Armor Floor Settings (AI_PLATFORM & GOOGLE_MCP_SERVER), Vertex AI (gemini-4-argon, gemini-3.8-flash, gemini-embedding-2), separated Cloud DLP ingestion (ai-ingestion-sa) and BigQuery rag_embeddings Row-Level Security, GCS UBLA/PAP, Cloud KMS 90-day CMEK/HSM, Cloud Monitoring GenAI cockpit, and Backup & DR WORM vaults.",
+  "references": [
+    {
+      "title": "Google Cloud Architecture Framework",
+      "url": "https://cloud.google.com/architecture/framework",
+      "domain": "cloud.google.com"
+    },
+    {
+      "title": "Model Armor Overview & Floor Settings",
+      "url": "https://cloud.google.com/model-armor/docs/overview",
+      "domain": "cloud.google.com"
+    },
+    {
+      "title": "Cloud Secure Web Proxy Overview",
+      "url": "https://cloud.google.com/secure-web-proxy/docs/overview",
+      "domain": "cloud.google.com"
+    },
+    {
+      "title": "BigQuery Row-Level Security",
+      "url": "https://cloud.google.com/bigquery/docs/row-level-security-intro",
+      "domain": "cloud.google.com"
+    },
+    {
+      "title": "VPC Service Controls Overview",
+      "url": "https://cloud.google.com/vpc-service-controls/docs/overview",
+      "domain": "cloud.google.com"
+    },
+    {
+      "title": "Backup and DR Service Immutable Vaults",
+      "url": "https://cloud.google.com/backup-disaster-recovery/docs/concepts/backup-vault",
+      "domain": "cloud.google.com"
+    }
+  ],
+  "camera": {
+    "position": [
+      -2.0,
+      27.5,
+      31.0
+    ],
+    "target": [
+      -2.5,
+      1.2,
+      -0.5
+    ]
+  },
+  "zones": [
+    {
+      "id": "zone-edge",
+      "label": "1. External & Edge Security",
+      "sublabel": "HTTPS LB · Cloud Armor WAF (CRS v3.3) · Scoped IAP",
+      "kind": "boundary",
+      "position": [
+        -20.75,
+        0.0,
+        -1.5
+      ],
+      "size": [
+        11.7,
+        3.3,
+        21.4
+      ],
+      "color": "#1a73e8",
+      "badges": [
+        "OWASP CRS v3.3",
+        "Scoped IAP OIDC"
+      ]
+    },
+    {
+      "id": "zone-vpc",
+      "label": "2. Zero-Trust VPC & Agentic Egress",
+      "sublabel": "10.10.0.0/20 · 0 Public IPs · SWP L7 · restricted.googleapis.com",
+      "kind": "vpc",
+      "position": [
+        -5.75,
+        0.0,
+        6.5
+      ],
+      "size": [
+        10.9,
+        0.25,
+        10.0
+      ],
+      "color": "#4285f4",
+      "badges": [
+        "Zero Public IPs",
+        "Argolis Compliant"
+      ]
+    },
+    {
+      "id": "zone-compute",
+      "label": "3. AI Compute Profiles (2 Workspaces)",
+      "sublabel": "Profile A: Cloud Run v2 · Profile B: GKE Autopilot & gVisor",
+      "kind": "vpc",
+      "position": [
+        -5.75,
+        0.0,
+        -7.0
+      ],
+      "size": [
+        10.9,
+        0.25,
+        10.0
+      ],
+      "color": "#ea4335",
+      "badges": [
+        "2 Separate Workspaces",
+        "Workload Identity"
+      ]
+    },
+    {
+      "id": "zone-ai-data",
+      "label": "4. AI Governance, Data/RAG & VPC-SC",
+      "sublabel": "Model Armor · Vertex AI (EU) · BigQuery RLS · GCS PAP",
+      "kind": "perimeter",
+      "position": [
+        12.0,
+        0.0,
+        -7.0
+      ],
+      "size": [
+        17.2,
+        3.3,
+        10.4
+      ],
+      "color": "#00796b",
+      "badges": [
+        "Model Armor Enforced",
+        "Residency: EU"
+      ]
+    },
+    {
+      "id": "zone-resilience",
+      "label": "5. Keys, Observability & WORM Resilience",
+      "sublabel": "Cloud KMS CMEK · GenAI Cockpit · WORM (europe-west1 + europe-west4)",
+      "kind": "sovereign",
+      "position": [
+        12.0,
+        0.0,
+        6.5
+      ],
+      "size": [
+        13.2,
+        3.3,
+        10.4
+      ],
+      "color": "#37474f",
+      "badges": [
+        "90d CMEK / HSM",
+        "Immutable WORM DR"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "enterprise-users",
+      "label": "Enterprise Users",
+      "sublabel": "OIDC / HTTPS Clients",
+      "type": "client",
+      "zoneId": "zone-edge",
+      "position": [
+        -23.5,
+        0.9,
+        -9.5
+      ],
+      "description": "Authenticated corporate users and AI application consumers accessing the External HTTPS Load Balancer over TLS 1.3 with OIDC identity.",
+      "specs": {
+        "Auth": "Cloud IAP OIDC Identity",
+        "Transport": "HTTPS / TLS 1.3",
+        "Workspaces": "Profile A (Demo) or Profile B (Prod)"
+      }
+    },
+    {
+      "id": "edge-attacker",
+      "label": "Threat Actor / Malicious Prompt",
+      "sublabel": "SQLi, XSS & Prompt Injection",
+      "type": "threat",
+      "zoneId": "zone-edge",
+      "position": [
+        -23.5,
+        0.85,
+        -3.5
+      ],
+      "description": "Adversarial external traffic attempting OWASP Top 10 web exploits (SQLi/XSS/RCE) at the edge or indirect prompt injection and jailbreak payloads against downstream Gemini models and MCP tools.",
+      "specs": {
+        "Edge Defense": "Cloud Armor CRS v3.3 (HTTP 403)",
+        "AI Defense": "Model Armor INSPECT_AND_BLOCK"
+      }
+    },
+    {
+      "id": "exfil-domain",
+      "label": "Untrusted External Target",
+      "sublabel": "Blocked Exfil Domain / External Bucket",
+      "type": "threat",
+      "zoneId": "zone-edge",
+      "position": [
+        -23.5,
+        0.85,
+        6.5
+      ],
+      "description": "Unapproved internet domain or external GCP project bucket targeted by prompt-injected AI agents or compromised workloads. Hard-blocked by Secure Web Proxy L7 default deny and VPC Service Controls.",
+      "specs": {
+        "L7 Egress": "SWP deny-all-default-egress (403)",
+        "API Perimeter": "VPC-SC Cross-Project Deny"
+      }
+    },
+    {
+      "id": "cloud-armor-lb",
+      "label": "HTTPS LB & Cloud Armor WAF",
+      "sublabel": "OWASP CRS v3.3 · Adaptive DDoS",
+      "type": "waf",
+      "zoneId": "zone-edge",
+      "position": [
+        -18.0,
+        1.35,
+        -9.5
+      ],
+      "description": "Global External Managed HTTPS Load Balancer protected by Cloud Armor OWASP CRS v3.3 (rules 2000-2007), L7 Adaptive DDoS Protection, rate-based banning, and exact POST exclusion on /api/documents/upload for binary PDFs.",
+      "specs": {
+        "Policy": "OWASP CRS v3.3 + Rate Ban (429)",
+        "Upload Exclusion": "POST /api/documents/upload (XSS/Proto only)",
+        "SSL": "Google-Managed TLS Certificate"
+      }
+    },
+    {
+      "id": "iap-proxy",
+      "label": "Identity-Aware Proxy (IAP)",
+      "sublabel": "Backend-Scoped OIDC · SSH 35.235.240.0/20",
+      "type": "policy",
+      "zoneId": "zone-edge",
+      "position": [
+        -18.0,
+        1.2,
+        -3.5
+      ],
+      "description": "Zero-Trust access control enforcing backend-service-scoped OIDC IAM (roles/iap.httpsResourceAccessor) for Cloud Run/GKE web apps and TCP/22 SSH tunneling (35.235.240.0/20) to the private Bastion host.",
+      "specs": {
+        "Web Scope": "Backend-Service Scoped IAM",
+        "SSH Tunnel": "35.235.240.0/20 -> Bastion SA",
+        "Zero Trust": "No Public Auth Bypass"
+      }
+    },
+    {
+      "id": "cloud-run",
+      "label": "Profile A: Cloud Run v2",
+      "sublabel": "Direct VPC · cpu_idle · Serverless NEG",
+      "type": "compute",
+      "zoneId": "zone-compute",
+      "position": [
+        -8.5,
+        1.05,
+        -9.5
+      ],
+      "description": "Lightweight Serverless Demo workspace profile running Cloud Run Gen2 with Direct VPC Egress, scale-to-zero request billing (cpu_idle=true), CMEK, and INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER behind the Serverless NEG.",
+      "specs": {
+        "Ingress": "INTERNAL_LOAD_BALANCER (WAF+IAP)",
+        "Egress": "Direct VPC Egress (0 connector fee)",
+        "FinOps": "cpu_idle=true, min=0, max=5"
+      }
+    },
+    {
+      "id": "gke-autopilot",
+      "label": "Profile B: GKE Autopilot",
+      "sublabel": "Private Nodes · ai-workloads/ai-workload-sa",
+      "type": "gke",
+      "zoneId": "zone-compute",
+      "position": [
+        -8.5,
+        1.2,
+        -4.5
+      ],
+      "description": "Sovereign Enterprise Production workspace profile on private GKE Autopilot (master 172.16.254.0/28, pods 10.20.0.0/16, services 10.30.0.0/20), CMEK etcd, and least-privilege Workload Identity (ai-workloads/ai-workload-sa restricted to read-only RAG access).",
+      "specs": {
+        "Control Plane": "Private (172.16.254.0/28)",
+        "Workload Identity": "ai-workloads/ai-workload-sa (RO RAG)",
+        "Pods / Services": "10.20.0.0/16 / 10.30.0.0/20"
+      }
+    },
+    {
+      "id": "artifact-registry",
+      "label": "Artifact Registry",
+      "sublabel": "Regional Docker · CMEK · Immutable",
+      "type": "storage",
+      "zoneId": "zone-compute",
+      "position": [
+        -3.0,
+        0.95,
+        -9.5
+      ],
+      "description": "Regional Docker repository in europe-west1 encrypted with Cloud KMS CMEK, immutable tags in production, cleanup policies for untagged layers, and repository-scoped roles/artifactregistry.reader for compute SAs.",
+      "specs": {
+        "Region": "europe-west1",
+        "Security": "CMEK + Immutable Tags",
+        "IAM": "Repo-Scoped Reader Only"
+      }
+    },
+    {
+      "id": "mcp-sandbox",
+      "label": "gVisor MCP Agent Sandbox",
+      "sublabel": "runtimeClassName: gvisor · ReadOnlyFS",
+      "type": "gke",
+      "zoneId": "zone-compute",
+      "position": [
+        -3.0,
+        1.1,
+        -4.5
+      ],
+      "description": "User-space kernel isolation on GKE Autopilot (gVisor) executing untrusted MCP tools and agent-generated code with non-root UID 10001, read-only root filesystem, dropped Linux capabilities, and pinned digests.",
+      "specs": {
+        "Runtime": "gVisor (User-Space Kernel)",
+        "Hardening": "readOnlyRootFilesystem + drop ALL",
+        "Namespace": "ai-workloads (ai-workload-sa)"
+      }
+    },
+    {
+      "id": "bastion-host",
+      "label": "IAP Admin Bastion",
+      "sublabel": "Debian 13 · Shielded · CMEK · 0 Pub IP",
+      "type": "compute",
+      "zoneId": "zone-vpc",
+      "position": [
+        -8.5,
+        1.0,
+        4.0
+      ],
+      "description": "Argolis-compliant Debian 13 Shielded VM (Secure Boot, vTPM, Integrity Monitoring) with zero public IP, CMEK pd-balanced boot disk, OS Login, loopback Tinyproxy (127.0.0.1), and SA-targeted IAP SSH firewall.",
+      "specs": {
+        "OS / Disk": "Debian 13 · pd-balanced CMEK",
+        "Access": "OS Login + IAP (35.235.240.0/20)",
+        "SA Roles": "logging.logWriter + metricWriter only"
+      }
+    },
+    {
+      "id": "cloud-nat",
+      "label": "Cloud Router & NAT",
+      "sublabel": "VPC 10.10.0.0/20 · ERRORS_ONLY",
+      "type": "nat",
+      "zoneId": "zone-vpc",
+      "position": [
+        -8.5,
+        1.0,
+        9.0
+      ],
+      "description": "Regional Cloud NAT providing outbound connectivity for zero-public-IP workloads on subnet 10.10.0.0/20 (Private Google Access enabled) with FinOps log filter (ERRORS_ONLY default, ALL in prod) and auto-aligned /16 Private Service Access peering for GKE.",
+      "specs": {
+        "Primary Subnet": "10.10.0.0/20",
+        "NAT Logging": "ERRORS_ONLY (Prod: ALL)",
+        "PSA /16": "Auto-enabled with GKE only"
+      }
+    },
+    {
+      "id": "private-dns",
+      "label": "Private Cloud DNS",
+      "sublabel": "restricted.googleapis.com (199.36.153.4/30)",
+      "type": "dns",
+      "zoneId": "zone-vpc",
+      "position": [
+        -3.0,
+        1.1,
+        9.0
+      ],
+      "description": "Private Cloud DNS zone mapping *.googleapis.com to restricted.googleapis.com (199.36.153.4/30) paired with a custom VPC backbone route so Google API calls stay inside VPC-SC.",
+      "specs": {
+        "Zone": "googleapis.com. -> restricted VIP",
+        "VIP Range": "199.36.153.4/30",
+        "Auto-Sync": "Enabled when enable_vpc_sc=true"
+      }
+    },
+    {
+      "id": "swp-gateway",
+      "label": "Cloud Secure Web Proxy (SWP)",
+      "sublabel": "NEXT_HOP_ROUTING_MODE · 10.10.240.0/23",
+      "type": "proxy",
+      "zoneId": "zone-vpc",
+      "position": [
+        -3.0,
+        1.35,
+        4.0
+      ],
+      "description": "Regional Envoy L7 Secure Web Proxy on dedicated proxy-only subnet 10.10.240.0/23 (NEXT_HOP_ROUTING_MODE) enforcing an explicit FQDN/URL allowlist (priority 1000) plus deny-all-default-egress (priority 65000) to stop prompt-injected agent data exfiltration.",
+      "specs": {
+        "Proxy Subnet": "10.10.240.0/23 (MANAGED_PROXY)",
+        "Allowlist": "googleapis.com/*, *.googleapis.com/*, pypi.org/*",
+        "Default Rule": "Priority 65000 DENY"
+      }
+    },
+    {
+      "id": "model-armor",
+      "label": "Model Armor Guardrails",
+      "sublabel": "Floor (AI_PLATFORM & GOOGLE_MCP_SERVER) · INSPECT_AND_BLOCK",
+      "type": "waf",
+      "zoneId": "zone-ai-data",
+      "position": [
+        6.5,
+        1.35,
+        -9.5
+      ],
+      "description": "Infra-enforced project-level Model Armor Floor Settings covering AI_PLATFORM & GOOGLE_MCP_SERVER alongside regional guardrail templates (INSPECT_AND_BLOCK) blocking prompt injection, jailbreaks, malicious URIs, SDP PII leaks, and RAI harm.",
+      "specs": {
+        "Mode": "INSPECT_AND_BLOCK",
+        "Floor Services": "AI_PLATFORM & GOOGLE_MCP_SERVER",
+        "Filters": "PI/Jailbreak, SDP, RAI, Malicious URI"
+      }
+    },
+    {
+      "id": "vpc-sc-perimeter",
+      "label": "VPC-SC, Secrets & PT Queue",
+      "sublabel": "API Perimeter · CMEK Secrets · Tasks 50/s",
+      "type": "firewall",
+      "zoneId": "zone-ai-data",
+      "position": [
+        6.5,
+        1.25,
+        -4.5
+      ],
+      "description": "Sovereign AI control plane wrapping Vertex AI, BigQuery, GCS, KMS, Secret Manager, and Model Armor inside a VPC Service Controls perimeter, paired with regional CMEK Secret Manager and a Cloud Tasks PT smoothing queue (50 dispatches/s, 20 concurrent).",
+      "specs": {
+        "Perimeter": "VPC-SC (Dry-Run -> Enforced)",
+        "PT Queue": "50/s burst smoothing",
+        "Secrets": "User-managed europe-west1 + CMEK"
+      }
+    },
+    {
+      "id": "vertex-ai",
+      "label": "Vertex AI Model Plane",
+      "sublabel": "gemini-4-argon · gemini-3.8-flash · gemini-embedding-2",
+      "type": "ai",
+      "zoneId": "zone-ai-data",
+      "position": [
+        12.0,
+        1.3,
+        -9.5
+      ],
+      "description": "Managed Generative AI & Agent Engine platform anchored to eu data residency (europe-west1-aiplatform.googleapis.com) serving active GA models (gemini-4-argon, gemini-3.8-flash, gemini-embedding-2) with dedicated CMEK Agent Engine GCS staging.",
+      "specs": {
+        "Reasoning / Fast": "gemini-4-argon / gemini-3.8-flash",
+        "Embedding": "gemini-embedding-2",
+        "Residency": "eu (europe-west1)"
+      }
+    },
+    {
+      "id": "bigquery-vector",
+      "label": "BigQuery Vector Lakehouse",
+      "sublabel": "rag_embeddings · RLS allowed_principals",
+      "type": "database",
+      "zoneId": "zone-ai-data",
+      "position": [
+        17.5,
+        1.05,
+        -9.5
+      ],
+      "description": "CMEK-encrypted BigQuery Lakehouse with authoritative IAM policy (zero default projectReaders/projectWriters) and partitioned/clustered rag_embeddings vector table enforcing Row-Level Security (RLS) on allowed_principals so runtime agents only retrieve authorized chunks.",
+      "specs": {
+        "Table": "rag_embeddings (DAY / doc_id)",
+        "RLS Policy": "SESSION_USER() IN UNNEST(allowed_principals)",
+        "Encryption": "Cloud KMS CMEK"
+      }
+    },
+    {
+      "id": "gcs-rag-corpus",
+      "label": "GCS RAG Corpus & Staging",
+      "sublabel": "UBLA · PAP Enforced · CMEK · Versioned",
+      "type": "storage",
+      "zoneId": "zone-ai-data",
+      "position": [
+        17.5,
+        1.0,
+        -4.5
+      ],
+      "description": "Regional Cloud Storage buckets (rag_documents, ai_artifacts, and agent_engine_staging) hardened with Uniform Bucket-Level Access, enforced Public Access Prevention, CMEK encryption, object versioning, and tiered lifecycle pruning (30d Nearline / 60d Coldline / 180d Delete).",
+      "specs": {
+        "Access Control": "UBLA=true, PAP=enforced",
+        "Lifecycle": "30d Nearline / 60d Coldline / 180d",
+        "Buckets": "rag-docs, artifacts, agent-staging"
+      }
+    },
+    {
+      "id": "dlp-ingestion",
+      "label": "Ingestion & DLP Pipeline",
+      "sublabel": "ai-ingestion-sa · Cloud DLP · Write-Only",
+      "type": "policy",
+      "zoneId": "zone-ai-data",
+      "position": [
+        12.0,
+        1.15,
+        -4.5
+      ],
+      "description": "Dedicated RAG ingestion identity (ai-workloads/ai-ingestion-sa) strictly separated from read-only runtime inference agents to prevent RAG poisoning. Scrubs PII via Sensitive Data Protection (Cloud DLP), embeds chunks with gemini-embedding-2, and upserts ACL-tagged vectors into BigQuery.",
+      "specs": {
+        "Identity": "ai-workloads/ai-ingestion-sa (DLP + BQ Editor)",
+        "Runtime Separation": "ai-workload-sa restricted to Read-Only",
+        "RLS Bypass": "rag_ingestion_full_access"
+      }
+    },
+    {
+      "id": "cloud-kms",
+      "label": "Cloud KMS CMEK Vault",
+      "sublabel": "90d Rotation · SOFTWARE / FIPS HSM",
+      "type": "kms",
+      "zoneId": "zone-resilience",
+      "position": [
+        8.5,
+        1.25,
+        4.0
+      ],
+      "description": "Central customer-managed encryption key (7776000s = 90-day automatic rotation, default SOFTWARE or FIPS 140-2 Level 3 HSM) encrypting GCS, BigQuery, Artifact Registry, Secret Manager, GKE, Cloud Run, Backup for GKE, and Bastion boot disks.",
+      "specs": {
+        "Rotation": "90 Days (7776000s)",
+        "Protection": "SOFTWARE or HSM (FIPS 140-2 L3)",
+        "Coverage": "8 GCP Services (Resource-Scoped IAM)"
+      }
+    },
+    {
+      "id": "observability",
+      "label": "Cloud Logging & Monitoring",
+      "sublabel": "BQ Sink · 4 GenAI Widgets · 15s P95",
+      "type": "service",
+      "zoneId": "zone-resilience",
+      "position": [
+        15.5,
+        1.1,
+        4.0
+      ],
+      "description": "Centralized partitioned BigQuery log sink (90d expiration, auto-excluded VPC flow logs outside GKE) plus Cloud Monitoring cockpit with 4 Vertex AI GenAI widgets, 15s P95 latency alerts, and real-time model_armor_blocks spike detection.",
+      "specs": {
+        "Log Sink": "Partitioned BQ (90d TTL, CMEK)",
+        "GenAI Alerts": "15s P95 + model_armor_blocks",
+        "Widgets": "Invocations, Tokens, P95, MA Blocks"
+      }
+    },
+    {
+      "id": "backup-dr-worm",
+      "label": "Backup & DR WORM Vaults",
+      "sublabel": "europe-west1 + europe-west4 · GKE + Bastion VM",
+      "type": "sovereign",
+      "zoneId": "zone-resilience",
+      "position": [
+        8.5,
+        1.2,
+        9.0
+      ],
+      "description": "Immutable WORM Backup Vaults in europe-west1 (daily) and europe-west4 (geo-redundant DR, WITHIN_PROJECT access restriction) protecting GKE workloads/Secrets (CMEK + delete lock) and the Bastion VM daily plan.",
+      "specs": {
+        "Vaults": "Daily (europe-west1) + Geo-DR (europe-west4)",
+        "WORM Lock": "Minimum Enforced Retention + GKE Lock",
+        "Targets": "GKE App State/Secrets + Bastion VM"
+      }
+    },
+    {
+      "id": "finops-budget",
+      "label": "FinOps Budget & Guardrails",
+      "sublabel": "50/75/90/100% Alerts · Lifecycle & Idle",
+      "type": "policy",
+      "zoneId": "zone-resilience",
+      "position": [
+        15.5,
+        1.0,
+        9.0
+      ],
+      "description": "Multi-stage Cloud Billing budget alerts (50/75/90/100% actual and forecasted) combined with built-in cost controls: Cloud Run cpu_idle, ERRORS_ONLY NAT logging, auto-disabled PSA without GKE, and AR cleanup.",
+      "specs": {
+        "Thresholds": "50%, 75%, 90%, 100% (Actual/Forecast)",
+        "Default Labels": "managed_by, environment, framework",
+        "Workspace Split": "2 Isolated Terraform Workspaces"
+      }
+    }
+  ],
+  "flows": [
+    {
+      "id": "f-user-waf",
+      "from": "enterprise-users",
+      "to": "cloud-armor-lb",
+      "label": "HTTPS AI Request",
+      "protocol": "HTTPS / TLS 1.3",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 1.3,
+      "packetRate": 1.2,
+      "ruleRef": "r-waf-owasp",
+      "description": "Corporate clients connect to the Global HTTPS LB guarded by Cloud Armor WAF."
+    },
+    {
+      "id": "f-waf-iap",
+      "from": "cloud-armor-lb",
+      "to": "iap-proxy",
+      "label": "WAF-Cleared OIDC Check",
+      "protocol": "HTTPS / OIDC",
+      "direction": "forward",
+      "status": "inspected",
+      "arcHeight": 1.2,
+      "packetRate": 1.2,
+      "ruleRef": "r-iap-oidc",
+      "description": "Requests passing OWASP CRS v3.3 are authenticated by backend-scoped IAP."
+    },
+    {
+      "id": "f-iap-cloudrun",
+      "from": "iap-proxy",
+      "to": "cloud-run",
+      "label": "Profile A Serverless NEG",
+      "protocol": "Internal HTTPS",
+      "direction": "bidirectional",
+      "status": "allowed",
+      "arcHeight": 1.6,
+      "packetRate": 1.0,
+      "ruleRef": "r-iap-oidc",
+      "description": "Authenticated demo traffic routed via Serverless NEG to Cloud Run v2."
+    },
+    {
+      "id": "f-iap-gke",
+      "from": "iap-proxy",
+      "to": "gke-autopilot",
+      "label": "Profile B Private Ingress",
+      "protocol": "HTTPS / GKE NEG",
+      "direction": "bidirectional",
+      "status": "allowed",
+      "arcHeight": 1.5,
+      "packetRate": 1.2,
+      "ruleRef": "r-iap-oidc",
+      "description": "Production traffic routed into private GKE Autopilot workloads (ai-workloads)."
+    },
+    {
+      "id": "f-ar-compute",
+      "from": "artifact-registry",
+      "to": "gke-autopilot",
+      "label": "Signed Container Pull",
+      "protocol": "HTTPS / CMEK",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 1.3,
+      "packetRate": 0.7,
+      "ruleRef": "r-cmek",
+      "description": "Compute SAs pull immutable container digests from regional Artifact Registry."
+    },
+    {
+      "id": "f-cloudrun-ma",
+      "from": "cloud-run",
+      "to": "model-armor",
+      "label": "Direct VPC -> Model Armor",
+      "protocol": "Vertex AI / TLS",
+      "direction": "bidirectional",
+      "status": "inspected",
+      "arcHeight": 2.4,
+      "packetRate": 0.9,
+      "ruleRef": "r-model-armor-floor",
+      "description": "Cloud Run Direct VPC Egress submits prompts through Model Armor inline screening."
+    },
+    {
+      "id": "f-gke-ma",
+      "from": "gke-autopilot",
+      "to": "model-armor",
+      "label": "Inline AI & MCP Screening",
+      "protocol": "gRPC / Restricted VIP",
+      "direction": "bidirectional",
+      "status": "inspected",
+      "arcHeight": 2.1,
+      "packetRate": 1.2,
+      "ruleRef": "r-model-armor-floor",
+      "tunnel": "psc",
+      "tunnelLabel": "Restricted VIP",
+      "description": "Private GKE pods call Vertex AI and MCP tools screened inline by Model Armor."
+    },
+    {
+      "id": "f-ma-vertex",
+      "from": "model-armor",
+      "to": "vertex-ai",
+      "label": "Sanitized Inference (gemini-4-argon)",
+      "protocol": "Vertex AI API",
+      "direction": "bidirectional",
+      "status": "encrypted",
+      "arcHeight": 1.3,
+      "packetRate": 1.2,
+      "ruleRef": "r-model-armor-floor",
+      "description": "Clean prompts reach Vertex AI (gemini-4-argon / gemini-3.8-flash) in EU residency."
+    },
+    {
+      "id": "f-gke-bq-rls",
+      "from": "gke-autopilot",
+      "to": "bigquery-vector",
+      "label": "VECTOR_SEARCH (RLS Filtered)",
+      "protocol": "BigQuery Storage API",
+      "direction": "bidirectional",
+      "status": "inspected",
+      "arcHeight": 3.4,
+      "packetRate": 1.1,
+      "ruleRef": "r-bq-rls",
+      "description": "Read-only inference SA queries rag_embeddings with BigQuery Row-Level Security filtering rows by allowed_principals."
+    },
+    {
+      "id": "f-iap-bastion",
+      "from": "iap-proxy",
+      "to": "bastion-host",
+      "label": "IAP SSH Admin Tunnel",
+      "protocol": "SSH / IAP TCP/22",
+      "direction": "bidirectional",
+      "status": "encrypted",
+      "arcHeight": 2.0,
+      "packetRate": 0.8,
+      "ruleRef": "r-iap-ssh",
+      "tunnel": "vpn",
+      "tunnelLabel": "IAP 35.235.240.0/20",
+      "description": "Operators administer private GKE through OS Login and IAP SSH without public IPs."
+    },
+    {
+      "id": "f-bastion-gke",
+      "from": "bastion-host",
+      "to": "gke-autopilot",
+      "label": "Private Control Plane",
+      "protocol": "kubectl / Loopback Proxy",
+      "direction": "bidirectional",
+      "status": "control",
+      "arcHeight": 1.8,
+      "packetRate": 0.7,
+      "ruleRef": "r-iap-ssh",
+      "description": "Authorized subnet access to private GKE control plane (172.16.254.0/28)."
+    },
+    {
+      "id": "f-gke-dns",
+      "from": "gke-autopilot",
+      "to": "private-dns",
+      "label": "Resolve *.googleapis.com",
+      "protocol": "Private Cloud DNS",
+      "direction": "bidirectional",
+      "status": "control",
+      "arcHeight": 2.2,
+      "packetRate": 0.7,
+      "ruleRef": "r-vpc-sc",
+      "description": "Private DNS resolves Google APIs to 199.36.153.4/30 for VPC-SC routing."
+    },
+    {
+      "id": "f-dns-vpcsc",
+      "from": "private-dns",
+      "to": "vpc-sc-perimeter",
+      "label": "Restricted VIP Backbone",
+      "protocol": "Google Private Backbone",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 2.2,
+      "packetRate": 0.9,
+      "ruleRef": "r-vpc-sc",
+      "tunnel": "psc",
+      "tunnelLabel": "restricted.googleapis.com",
+      "description": "Custom VPC route forces all protected API calls through the VPC-SC perimeter."
+    },
+    {
+      "id": "f-kms-bq",
+      "from": "cloud-kms",
+      "to": "bigquery-vector",
+      "label": "CMEK 90d Key Wrap",
+      "protocol": "Cloud KMS API",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 2.4,
+      "packetRate": 0.7,
+      "ruleRef": "r-cmek",
+      "description": "Customer-managed keys encrypt BigQuery datasets, rag_embeddings, and logs."
+    },
+    {
+      "id": "f-kms-gcs",
+      "from": "cloud-kms",
+      "to": "gcs-rag-corpus",
+      "label": "CMEK Bucket Encryption",
+      "protocol": "Cloud KMS API",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 2.0,
+      "packetRate": 0.7,
+      "ruleRef": "r-cmek",
+      "description": "Encrypts RAG documents, artifacts, and Agent Engine staging buckets at rest."
+    },
+    {
+      "id": "f-ma-obs",
+      "from": "model-armor",
+      "to": "observability",
+      "label": "model_armor_blocks Telemetry",
+      "protocol": "Cloud Logging / Metric",
+      "direction": "forward",
+      "status": "control",
+      "arcHeight": 2.8,
+      "packetRate": 0.9,
+      "ruleRef": "r-model-armor-floor",
+      "description": "Sanitization blocks emit MATCH_FOUND events to the GenAI cockpit and spike alerts."
+    },
+    {
+      "id": "f-obs-finops",
+      "from": "observability",
+      "to": "finops-budget",
+      "label": "Spend & Quota Signals",
+      "protocol": "Billing / Monitoring",
+      "direction": "forward",
+      "status": "control",
+      "arcHeight": 1.3,
+      "packetRate": 0.6,
+      "description": "Correlates Vertex AI token consumption and log volume with 50/75/90/100% budget alerts."
+    },
+    {
+      "id": "f-worm-gke",
+      "from": "backup-dr-worm",
+      "to": "gke-autopilot",
+      "label": "WORM GKE State Backup",
+      "protocol": "Backup for GKE (CMEK)",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 3.4,
+      "packetRate": 0.7,
+      "ruleRef": "r-worm-backup",
+      "description": "Daily encrypted backup of GKE Deployments, ConfigMaps, Secrets, and PVCs with delete lock."
+    },
+    {
+      "id": "f-worm-bastion",
+      "from": "backup-dr-worm",
+      "to": "bastion-host",
+      "label": "Daily Bastion VM Backup",
+      "protocol": "Backup & DR WORM",
+      "direction": "forward",
+      "status": "encrypted",
+      "arcHeight": 2.2,
+      "packetRate": 0.6,
+      "ruleRef": "r-worm-backup",
+      "description": "Immutable daily VM backup plan storing Bastion snapshots in the primary WORM vault."
+    },
+    {
+      "id": "f-block-waf",
+      "from": "edge-attacker",
+      "to": "cloud-armor-lb",
+      "label": "BLOCKED: SQLi / XSS (403)",
+      "protocol": "Cloud Armor CRS v3.3",
+      "direction": "forward",
+      "status": "blocked",
+      "arcHeight": 1.8,
+      "packetRate": 1.1,
+      "ruleRef": "r-waf-owasp",
+      "blockAt": 0.62,
+      "description": "OWASP CRS v3.3 drops SQL injection, XSS, RCE, and scanner probes at the Google edge."
+    },
+    {
+      "id": "f-block-ma",
+      "from": "edge-attacker",
+      "to": "model-armor",
+      "label": "BLOCKED: Prompt Injection / Jailbreak",
+      "protocol": "Model Armor Floor",
+      "direction": "forward",
+      "status": "blocked",
+      "arcHeight": 4.4,
+      "packetRate": 1.0,
+      "ruleRef": "r-model-armor-floor",
+      "blockAt": 0.74,
+      "description": "Adversarial prompt injection and jailbreak attempts are hard-blocked inline by Model Armor."
+    },
+    {
+      "id": "f-block-vpcsc",
+      "from": "gcs-rag-corpus",
+      "to": "exfil-domain",
+      "label": "BLOCKED: Cross-Project Copy (VPC-SC)",
+      "protocol": "Storage Rewrite API",
+      "direction": "forward",
+      "status": "blocked",
+      "arcHeight": 5.0,
+      "packetRate": 0.85,
+      "ruleRef": "r-vpc-sc",
+      "blockAt": 0.36,
+      "description": "VPC Service Controls blocks unauthorized data copy out to any external GCP project."
+    },
+    {
+      "id": "f-gke-sandbox",
+      "from": "gke-autopilot",
+      "to": "mcp-sandbox",
+      "label": "MCP Tool Execution",
+      "protocol": "gVisor Isolated Pod",
+      "direction": "bidirectional",
+      "status": "inspected",
+      "arcHeight": 1.2,
+      "packetRate": 1.0,
+      "ruleRef": "r-gvisor-sandbox",
+      "description": "Delegates untrusted agent code and MCP tool invocations to gVisor sandboxed pods."
+    },
+    {
+      "id": "f-gcs-dlp",
+      "from": "gcs-rag-corpus",
+      "to": "dlp-ingestion",
+      "label": "Read Corpus Docs",
+      "protocol": "GCS API (ai-ingestion-sa)",
+      "direction": "forward",
+      "status": "inspected",
+      "arcHeight": 1.3,
+      "packetRate": 0.9,
+      "ruleRef": "r-ingestion-separation",
+      "description": "Dedicated ingestion SA reads raw documents and scrubs PII via Cloud DLP."
+    },
+    {
+      "id": "f-dlp-embed",
+      "from": "dlp-ingestion",
+      "to": "vertex-ai",
+      "label": "Embed (gemini-embedding-2)",
+      "protocol": "Vertex AI Embeddings",
+      "direction": "bidirectional",
+      "status": "encrypted",
+      "arcHeight": 1.4,
+      "packetRate": 0.9,
+      "ruleRef": "r-ingestion-separation",
+      "description": "Generates dense vector embeddings using gemini-embedding-2 after DLP masking."
+    },
+    {
+      "id": "f-dlp-bq",
+      "from": "dlp-ingestion",
+      "to": "bigquery-vector",
+      "label": "Upsert Chunks + ACLs",
+      "protocol": "BigQuery Write API",
+      "direction": "forward",
+      "status": "allowed",
+      "arcHeight": 1.5,
+      "packetRate": 0.9,
+      "ruleRef": "r-ingestion-separation",
+      "description": "Writes sanitized chunks and allowed_principals arrays into rag_embeddings."
+    },
+    {
+      "id": "f-agent-swp",
+      "from": "mcp-sandbox",
+      "to": "swp-gateway",
+      "label": "Agent L7 HTTPS Egress",
+      "protocol": "HTTPS / Next-Hop SWP",
+      "direction": "forward",
+      "status": "inspected",
+      "arcHeight": 1.8,
+      "packetRate": 1.0,
+      "ruleRef": "r-swp-allow",
+      "description": "Outbound agent and MCP HTTP requests route through Cloud Secure Web Proxy."
+    },
+    {
+      "id": "f-swp-nat",
+      "from": "swp-gateway",
+      "to": "cloud-nat",
+      "label": "Allowlisted Egress",
+      "protocol": "HTTPS (Verified FQDN)",
+      "direction": "forward",
+      "status": "allowed",
+      "arcHeight": 1.3,
+      "packetRate": 0.9,
+      "ruleRef": "r-swp-allow",
+      "description": "URLs matching ai-egress-allowlist exit cleanly via regional Cloud NAT."
+    },
+    {
+      "id": "f-block-swp",
+      "from": "swp-gateway",
+      "to": "exfil-domain",
+      "label": "BLOCKED: Agent Exfil (SWP Deny)",
+      "protocol": "SWP Priority 65000 DENY",
+      "direction": "forward",
+      "status": "blocked",
+      "arcHeight": 2.4,
+      "packetRate": 1.05,
+      "ruleRef": "r-swp-deny",
+      "blockAt": 0.44,
+      "description": "Indirect prompt injection trying to exfiltrate data to an unapproved external domain is hard-dropped by SWP deny-all-default-egress."
+    }
+  ],
+  "securityRules": [
+    {
+      "id": "r-waf-owasp",
+      "name": "Cloud Armor OWASP CRS v3.3 & Rate Ban",
+      "enforcementPoint": "HTTPS LB & Cloud Armor WAF",
+      "action": "DENY",
+      "layer": "Edge WAF (L7)",
+      "condition": "sqli/xss/lfi/rfi/rce/scanner/sessionfixation (POST /api/documents/upload excluded on XSS & protocolattack only)",
+      "effect": "Blocks OWASP Top 10 exploits with HTTP 403 and throttles floods with HTTP 429 while preserving binary PDF document uploads."
+    },
+    {
+      "id": "r-iap-oidc",
+      "name": "Backend-Scoped IAP OIDC Authentication",
+      "enforcementPoint": "Identity-Aware Proxy (IAP)",
+      "action": "INSPECT",
+      "layer": "Identity & Access (L7)",
+      "condition": "principal HAS roles/iap.httpsResourceAccessor ON backend_service",
+      "effect": "Verifies corporate OIDC identity on every request before forwarding to Cloud Run (INTERNAL_LOAD_BALANCER) or private GKE Ingress."
+    },
+    {
+      "id": "r-iap-ssh",
+      "name": "SA-Targeted IAP SSH & Zero-Public-IP Bastion",
+      "enforcementPoint": "IAP Admin Bastion",
+      "action": "ENCRYPT",
+      "layer": "VPC Firewall (L3/L4)",
+      "condition": "source IN 35.235.240.0/20 AND target_service_account == bastion_sa",
+      "effect": "Restricts administrative SSH strictly to IAP tunnels with OS Login, no external VM IPs, and loopback-only Tinyproxy to private GKE master."
+    },
+    {
+      "id": "r-model-armor-floor",
+      "name": "Model Armor Project Floor Settings (Inline AI & MCP)",
+      "enforcementPoint": "Model Armor Guardrails",
+      "action": "DENY",
+      "layer": "AI Safety & Prompt Security",
+      "condition": "integrated_services IN [AI_PLATFORM & GOOGLE_MCP_SERVER] AND (prompt_injection || jailbreak || sdp_pii || malicious_uri)",
+      "effect": "Blocks unsafe prompts and model responses inline with INSPECT_AND_BLOCK and increments the model_armor_blocks Cloud Monitoring alert metric."
+    },
+    {
+      "id": "r-vpc-sc",
+      "name": "VPC Service Controls & Restricted VIP Perimeter",
+      "enforcementPoint": "VPC-SC, Secrets & PT Queue",
+      "action": "DENY",
+      "layer": "Google API Control Plane",
+      "condition": "*.googleapis.com -> 199.36.153.4/30 AND destination.project NOT IN perimeter",
+      "effect": "Prevents cross-project exfiltration from GCS, BigQuery, and Vertex AI even if IAM credentials are stolen."
+    },
+    {
+      "id": "r-cmek",
+      "name": "90-Day Rotating Cloud KMS CMEK (SOFTWARE / HSM)",
+      "enforcementPoint": "Cloud KMS CMEK Vault",
+      "action": "ENCRYPT",
+      "layer": "Data at Rest",
+      "condition": "rotation_period == 7776000s AND protection_level IN [SOFTWARE, HSM]",
+      "effect": "Encrypts GCS buckets, BigQuery datasets/tables, Artifact Registry, Secret Manager, GKE, Cloud Run, Backups, and Bastion boot disk."
+    },
+    {
+      "id": "r-worm-backup",
+      "name": "Immutable WORM Backup Vaults & GKE Delete Lock",
+      "enforcementPoint": "Backup & DR WORM Vaults",
+      "action": "ENCRYPT",
+      "layer": "Resilience & Anti-Ransomware",
+      "condition": "access_restriction == WITHIN_PROJECT AND minimum_enforced_retention > 0",
+      "effect": "Prevents premature deletion of daily (europe-west1) and geo-DR (europe-west4) backups covering GKE application state/Secrets and the Bastion VM."
+    },
+    {
+      "id": "r-bq-rls",
+      "name": "BigQuery Vector Store Row-Level Security (RLS)",
+      "enforcementPoint": "BigQuery Vector Lakehouse",
+      "action": "INSPECT",
+      "layer": "Data Authorization (Row ACL)",
+      "condition": "SESSION_USER() IN UNNEST(allowed_principals) OR '*' IN UNNEST(allowed_principals)",
+      "effect": "Enforces document-level RAG access control directly inside BigQuery VECTOR_SEARCH queries so agents never leak unauthorized corpus chunks."
+    },
+    {
+      "id": "r-ingestion-separation",
+      "name": "RAG Ingestion vs. Read-Only Inference Separation",
+      "enforcementPoint": "Ingestion & DLP Pipeline",
+      "action": "ALLOW",
+      "layer": "Least-Privilege IAM",
+      "condition": "ai-ingestion-sa -> (DLP + BQ dataEditor); ai-workload-sa -> (BQ dataViewer + GCS objectViewer)",
+      "effect": "Eliminates indirect RAG corpus poisoning by stripping write roles from online inference/agent runtimes in Profile B."
+    },
+    {
+      "id": "r-gvisor-sandbox",
+      "name": "GKE Autopilot gVisor Kernel Sandbox for MCP Tools",
+      "enforcementPoint": "gVisor MCP Agent Sandbox",
+      "action": "INSPECT",
+      "layer": "Container Runtime Isolation",
+      "condition": "runtimeClassName == gvisor AND readOnlyRootFilesystem == true AND drop ALL",
+      "effect": "Isolates untrusted MCP tool and generated code execution behind a user-space kernel boundary on GKE Autopilot."
+    },
+    {
+      "id": "r-swp-allow",
+      "name": "SWP Approved L7 Agent Egress Allowlist",
+      "enforcementPoint": "Cloud Secure Web Proxy (SWP)",
+      "action": "INSPECT",
+      "layer": "Egress Proxy (L7)",
+      "condition": "priority 1000: inUrlList(host(), ai-egress-allowlist) [googleapis.com/*, *.googleapis.com/*, pypi.org/*]",
+      "effect": "Permits AI agents and MCP tools to reach explicitly vetted HTTPS domains over TCP/443 with centralized L7 audit logs."
+    },
+    {
+      "id": "r-swp-deny",
+      "name": "SWP Default-Deny Agentic Exfiltration Block",
+      "enforcementPoint": "Cloud Secure Web Proxy (SWP)",
+      "action": "DENY",
+      "layer": "Egress Proxy (L7)",
+      "condition": "priority 65000: session_matcher == true (any non-allowlisted FQDN)",
+      "effect": "Hard-drops prompt-injected outbound callbacks and unauthorized data exfiltration attempts at the VPC L7 egress gateway."
+    }
+  ],
+  "tourSteps": [
+    {
+      "id": "step-1-edge",
+      "title": "1. Zero-Trust Edge, Cloud Armor WAF & Scoped IAP",
+      "group": "Edge Security",
+      "summary": "Enterprise HTTPS requests pass through Cloud Armor OWASP CRS v3.3 (blocking SQLi/XSS attacks while preserving PDF uploads) and backend-service-scoped IAP OIDC before touching any compute runtime.",
+      "focusZones": [
+        "zone-edge"
+      ],
+      "focusNodes": [
+        "enterprise-users",
+        "edge-attacker",
+        "cloud-armor-lb",
+        "iap-proxy"
+      ],
+      "focusFlows": [
+        "f-user-waf",
+        "f-waf-iap",
+        "f-block-waf"
+      ],
+      "focusRules": [
+        "r-waf-owasp",
+        "r-iap-oidc"
+      ],
+      "camera": {
+        "position": [
+          -26.0,
+          14.0,
+          8.0
+        ],
+        "target": [
+          -20.5,
+          1.2,
+          -6.5
+        ]
+      },
+      "durationSec": 7
+    },
+    {
+      "id": "step-2-vpc-bastion",
+      "title": "2. Argolis Zero-Public-IP VPC & IAP Bastion",
+      "group": "Private VPC",
+      "summary": "Private VPC (10.10.0.0/20) eliminates all VM/node public IPs. Admins reach private GKE via OS Login + IAP SSH (35.235.240.0/20) on a Debian 13 CMEK Bastion, while Private DNS routes Google APIs to restricted.googleapis.com (199.36.153.4/30).",
+      "focusZones": [
+        "zone-vpc",
+        "zone-edge"
+      ],
+      "focusNodes": [
+        "iap-proxy",
+        "bastion-host",
+        "cloud-nat",
+        "private-dns",
+        "gke-autopilot"
+      ],
+      "focusFlows": [
+        "f-iap-bastion",
+        "f-bastion-gke",
+        "f-gke-dns"
+      ],
+      "focusRules": [
+        "r-iap-ssh"
+      ],
+      "camera": {
+        "position": [
+          -12.0,
+          15.0,
+          21.0
+        ],
+        "target": [
+          -6.5,
+          1.1,
+          5.0
+        ]
+      },
+      "durationSec": 7
+    },
+    {
+      "id": "step-3-compute-profiles",
+      "title": "3. Dual Compute Profiles & gVisor MCP Sandbox",
+      "group": "Compute Profiles",
+      "summary": "Two isolated Terraform workspaces separate Profile A (Cloud Run v2 Direct VPC Egress, scale-to-zero cpu_idle) from Profile B (private GKE Autopilot with Workload Identity and gVisor kernel-sandboxed MCP tool pods).",
+      "focusZones": [
+        "zone-compute"
+      ],
+      "focusNodes": [
+        "cloud-run",
+        "gke-autopilot",
+        "artifact-registry",
+        "mcp-sandbox"
+      ],
+      "focusFlows": [
+        "f-iap-cloudrun",
+        "f-iap-gke",
+        "f-ar-compute",
+        "f-gke-sandbox"
+      ],
+      "focusRules": [
+        "r-iap-oidc",
+        "r-cmek",
+        "r-gvisor-sandbox"
+      ],
+      "camera": {
+        "position": [
+          -5.5,
+          14.0,
+          8.5
+        ],
+        "target": [
+          -5.8,
+          1.1,
+          -7.0
+        ]
+      },
+      "durationSec": 7
+    },
+    {
+      "id": "step-4-model-armor-ai",
+      "title": "4. Model Armor Floor Settings & Vertex AI Plane",
+      "group": "AI Guardrails",
+      "summary": "Infra-enforced Model Armor Floor Settings (AI_PLATFORM & GOOGLE_MCP_SERVER) inspect every prompt and response inline, blocking jailbreaks and prompt injections before Vertex AI (gemini-4-argon / gemini-3.8-flash, EU residency) and firing real-time model_armor_blocks alerts.",
+      "focusZones": [
+        "zone-ai-data",
+        "zone-resilience"
+      ],
+      "focusNodes": [
+        "gke-autopilot",
+        "cloud-run",
+        "edge-attacker",
+        "model-armor",
+        "vertex-ai",
+        "observability"
+      ],
+      "focusFlows": [
+        "f-cloudrun-ma",
+        "f-gke-ma",
+        "f-ma-vertex",
+        "f-block-ma",
+        "f-ma-obs"
+      ],
+      "focusRules": [
+        "r-model-armor-floor"
+      ],
+      "camera": {
+        "position": [
+          8.5,
+          16.0,
+          12.0
+        ],
+        "target": [
+          7.5,
+          1.3,
+          -7.5
+        ]
+      },
+      "durationSec": 8
+    },
+    {
+      "id": "step-5-rag-ingestion-rls",
+      "title": "5. Separated Ingestion/DLP & BigQuery Vector RLS",
+      "group": "Data & RAG RLS",
+      "summary": "Dedicated ingestion SA (ai-ingestion-sa) scrubs PII with Cloud DLP, embeds via gemini-embedding-2, and writes ACL-tagged chunks to BigQuery. Runtime agents (ai-workload-sa) hold strictly read-only roles filtered by BigQuery RLS.",
+      "focusZones": [
+        "zone-ai-data"
+      ],
+      "focusNodes": [
+        "gcs-rag-corpus",
+        "dlp-ingestion",
+        "vertex-ai",
+        "bigquery-vector",
+        "gke-autopilot"
+      ],
+      "focusFlows": [
+        "f-gcs-dlp",
+        "f-dlp-embed",
+        "f-dlp-bq",
+        "f-gke-bq-rls"
+      ],
+      "focusRules": [
+        "r-bq-rls",
+        "r-ingestion-separation"
+      ],
+      "camera": {
+        "position": [
+          19.5,
+          14.0,
+          9.0
+        ],
+        "target": [
+          14.0,
+          1.1,
+          -7.0
+        ]
+      },
+      "durationSec": 7
+    },
+    {
+      "id": "step-6-agent-egress-vpcsc",
+      "title": "6. Blocking Agentic Exfiltration (SWP & VPC-SC)",
+      "group": "Exfil Defense",
+      "summary": "Defense-in-depth stops indirect prompt injection exfiltration at two layers: Cloud Secure Web Proxy drops unapproved outbound FQDNs (priority 65000 DENY), while VPC Service Controls blocks cross-project API copies.",
+      "focusZones": [
+        "zone-vpc",
+        "zone-ai-data",
+        "zone-edge"
+      ],
+      "focusNodes": [
+        "mcp-sandbox",
+        "swp-gateway",
+        "cloud-nat",
+        "private-dns",
+        "vpc-sc-perimeter",
+        "gcs-rag-corpus",
+        "exfil-domain"
+      ],
+      "focusFlows": [
+        "f-agent-swp",
+        "f-swp-nat",
+        "f-block-swp",
+        "f-gke-dns",
+        "f-dns-vpcsc",
+        "f-block-vpcsc"
+      ],
+      "focusRules": [
+        "r-swp-allow",
+        "r-swp-deny",
+        "r-vpc-sc"
+      ],
+      "camera": {
+        "position": [
+          -2.0,
+          21.0,
+          25.0
+        ],
+        "target": [
+          -3.0,
+          1.2,
+          2.0
+        ]
+      },
+      "durationSec": 8
+    },
+    {
+      "id": "step-7-cmek-sre-worm",
+      "title": "7. Cloud KMS CMEK, GenAI Cockpit & WORM Resilience",
+      "group": "Keys & WORM DR",
+      "summary": "90-day rotating Cloud KMS CMEK (SOFTWARE or FIPS 140-2 L3 HSM) encrypts all 8 data/compute services, Cloud Monitoring tracks GenAI P95/tokens/blocks, and WORM vaults (europe-west1 + europe-west4) lock GKE and Bastion backups.",
+      "focusZones": [
+        "zone-resilience",
+        "zone-ai-data"
+      ],
+      "focusNodes": [
+        "cloud-kms",
+        "observability",
+        "backup-dr-worm",
+        "finops-budget",
+        "bigquery-vector",
+        "gcs-rag-corpus",
+        "gke-autopilot",
+        "bastion-host"
+      ],
+      "focusFlows": [
+        "f-kms-bq",
+        "f-kms-gcs",
+        "f-obs-finops",
+        "f-worm-gke",
+        "f-worm-bastion"
+      ],
+      "focusRules": [
+        "r-cmek",
+        "r-worm-backup"
+      ],
+      "camera": {
+        "position": [
+          14.0,
+          17.0,
+          22.0
+        ],
+        "target": [
+          11.0,
+          1.2,
+          5.5
+        ]
+      },
+      "durationSec": 7
+    }
+  ],
+  "keyTakeaways": [
+    "12-module Terraform landing zone (66 root variables, 62 outputs) engineered for zero public IPs and 2 isolated workspaces (Profile A Serverless Demo vs. Profile B Sovereign GKE).",
+    "Defense-in-depth across 4 blocked threat planes: Cloud Armor OWASP CRS v3.3 at the edge, infra-enforced Model Armor Floor Settings (AI_PLATFORM & GOOGLE_MCP_SERVER) inline, Secure Web Proxy L7 default-deny for agent egress, and VPC-SC API perimeter.",
+    "RAG security by construction: dedicated ai-ingestion-sa + Cloud DLP ingestion pipeline separated from read-only ai-workload-sa runtimes, BigQuery Row-Level Security on allowed_principals, gVisor MCP sandboxes, 90-day CMEK/HSM, and WORM DR vaults."
+  ]
+}

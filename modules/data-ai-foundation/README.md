@@ -7,13 +7,18 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 - **Activation Automatisée des APIs Fondatrices** :
   - `aiplatform.googleapis.com` (Vertex AI, Gemini, Model Garden).
   - `bigquery.googleapis.com` (Moteur d'analytique et indexation vectorielle).
-- **BigQuery Lakehouse & Table Vectorielle RAG (`rag_embeddings`)** :
+  - `dlp.googleapis.com` (Cloud Data Loss Prevention / Sensitive Data Protection pour l'assainissement PII en pipeline d'ingestion lorsque `enable_ingestion_sa = true`).
+- **BigQuery Lakehouse, Table Vectorielle RAG (`rag_embeddings`) & Row-Level Security (RLS)** :
   - Dataset régionalisé (`location = var.region`) avec chiffrement **CMEK** optionnel (`enable_cmek` / `kms_key_name`) et politique IAM autoritaire (`restrict_default_access`) retirant `projectReaders`/`projectWriters` par défaut.
   - Table vectorielle `google_bigquery_table.rag_embeddings` activée par défaut (`enable_vector_table = true`, `vector_table_id = "rag_embeddings"`), prête pour `VECTOR_SEARCH` avec Vertex AI (`gemini-embedding-2`) :
     - Partitionnement quotidien (`time_partitioning.type = "DAY"`) sur `created_at` (`TIMESTAMP REQUIRED`).
     - Clustering sur `["doc_id"]`.
-    - Schéma structuré : `doc_id`, `chunk_id`, `title`, `source_uri`, `content`, `embedding` (`FLOAT64 REPEATED`), `created_at`.
+    - Schéma structuré : `doc_id`, `chunk_id`, `title`, `source_uri`, `content`, `embedding` (`FLOAT64 REPEATED`), `allowed_principals` (`STRING REPEATED`), `created_at`.
     - Chiffrement CMEK hérité (`encryption_configuration`) et `deletion_protection = !var.delete_contents_on_destroy`.
+  - **Row-Level Security (`enable_vector_rls = true`)** : déploie `google_bigquery_row_access_policy.rag_embeddings_ingestion_admin` (`filter_predicate = "TRUE"` pour le SA d'ingestion + `vector_rls_admin_grantees`) et `google_bigquery_row_access_policy.rag_embeddings_principal_filter` (`SESSION_USER() IN UNNEST(allowed_principals) OR '*' IN UNNEST(allowed_principals)` pour `vector_rls_reader_grantees`) afin d'empêcher toute fuite de contexte inter-utilisateurs.
+- **Compte de Service Dédié à l'Ingestion & DLP (`enable_ingestion_sa = true`)** :
+  - Sépare strictement le pipeline d'écriture/indexation (`google_service_account.ingestion_sa`, doté de `roles/storage.objectUser` sur le bucket RAG, `roles/bigquery.dataEditor` sur le dataset, `roles/bigquery.jobUser`, `roles/aiplatform.user`, `roles/dlp.user` et `roles/logging.logWriter`) des runtimes d'inférence qui peuvent basculer en lecture seule (`rag_read_only_mode = true`).
+  - Liaison Workload Identity GKE optionnelle (`enable_gke_ingestion_workload_identity`) sur `gke_kubernetes_namespace/gke_ingestion_service_account` (`ai-workloads/ai-ingestion-sa`).
 - **Double Bucket Cloud Storage Sécurisé** :
   - **Bucket Documents RAG** (`gs://...-rag-docs`) : Stockage des PDFs, textes et bases documentaires avec versioning activé, purge des versions archivées (`num_newer_versions = 3`), chiffrement CMEK et CORS optionnel (`cors_allowed_origins = []` par défaut).
   - **Bucket Modèles & Artefacts** (`gs://...-ai-artifacts`) : Stockage des adaptateurs LoRA, traces d'évaluation et caches avec cycle de vie FinOps (`NEARLINE` à 30j → `COLDLINE` à 60j → `Delete` à 180j, plus purge des versions archivées `num_newer_versions = 3`).
@@ -45,6 +50,15 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 | `dataset_viewer_members` | Membres IAM avec `roles/bigquery.dataViewer` quand `restrict_default_access = true` | `list(string)` | `[]` | Non |
 | `enable_vector_table` | Provisionner la table BigQuery vectorielle partitionnée/clusterisée compatible `VECTOR_SEARCH` | `bool` | `true` | Non |
 | `vector_table_id` | Identifiant de la table vectorielle RAG dans le dataset Lakehouse | `string` | `"rag_embeddings"` | Non |
+| `enable_ingestion_sa` | Provisionner le Service Account dédié d'ingestion RAG & DLP séparé du runtime d'inférence | `bool` | `true` | Non |
+| `enable_ingestion_dataset_iam` | Activer explicitement le binding IAM dataset BigQuery pour le SA d'ingestion (`null` = auto hors `restrict_default_access`) | `bool` | `null` | Non |
+| `enable_gke_ingestion_workload_identity` | Lier le SA d'ingestion à un KSA GKE via Workload Identity dans ce module | `bool` | `false` | Non |
+| `gke_kubernetes_namespace` | Namespace Kubernetes pour le binding Workload Identity d'ingestion | `string` | `"ai-workloads"` | Non |
+| `gke_ingestion_service_account` | Nom du KSA Kubernetes lié au SA d'ingestion RAG | `string` | `"ai-ingestion-sa"` | Non |
+| `enable_vector_rls` | Activer les politiques BigQuery Row-Level Security (RLS) basées sur `allowed_principals` | `bool` | `true` | Non |
+| `enable_vector_rls_reader_policy` | Provisionner la politique RLS filtrée lecteur pour `vector_rls_reader_grantees` dans ce module | `bool` | `false` | Non |
+| `vector_rls_reader_grantees` | Bénéficiaires IAM soumis au filtrage RLS `allowed_principals` | `list(string)` | `[]` | Non |
+| `vector_rls_admin_grantees` | Bénéficiaires IAM additionnels ayant un accès non filtré aux lignes `rag_embeddings` avec le SA d'ingestion | `list(string)` | `[]` | Non |
 
 ## 📤 Sorties (Outputs)
 
@@ -58,6 +72,11 @@ Ce module provisionne les briques de données managées et de stockage d'Intelli
 | `artifacts_bucket_url` | URL au format `gs://...` pour les modèles et artefacts |
 | `vector_table_id` | Identifiant de la table vectorielle BigQuery (`rag_embeddings`, ou `null` si désactivée) |
 | `vector_table_fqn` | Identifiant complet `<project>.<dataset>.<table>` prêt pour `VECTOR_SEARCH` |
+| `vector_table_schema` | Schéma JSON de la table vectorielle BigQuery `rag_embeddings` (incluant `allowed_principals`) |
+| `ingestion_service_account_email` | Email du Service Account dédié d'ingestion RAG & DLP (si `enable_ingestion_sa = true`) |
+| `ingestion_service_account_name` | Nom complet du Service Account dédié d'ingestion RAG & DLP (si `enable_ingestion_sa = true`) |
+| `vector_rls_admin_policy_id` | ID de la politique BigQuery Row-Level Access non filtrée pour l'ingestion (si activée) |
+| `vector_rls_reader_policy_id` | ID de la politique BigQuery Row-Level Access filtrée par `allowed_principals` (si activée) |
 
 ## 💡 Exemple d'Utilisation
 

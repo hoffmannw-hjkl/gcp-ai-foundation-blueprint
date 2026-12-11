@@ -60,6 +60,10 @@ if grep -rnE 'file:///|/google/src/|corp\.google\.com|695831602877' README.md RE
   echo "❌ Internal Google link, workstation path, or raw project number detected in GTM documentation"
   exit 1
 fi
+if [ -f "scripts/sync-diagrams.py" ]; then
+  echo "   Checking Terraform <-> Diagrams/Flygrams synchronization..."
+  python3 scripts/sync-diagrams.py --check
+fi
 echo "✅ Security & hygiene audit passed."
 
 if [ -d "tests" ] && ls tests/*.tftest.hcl >/dev/null 2>&1; then

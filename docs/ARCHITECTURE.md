@@ -11,14 +11,14 @@ Dans les environnements de démonstration et d'avant-vente Google Cloud (Argolis
 | Contrainte Organisationnelle | Règle Enforcée dans le Blueprint | Module Responsable |
 | :--- | :--- | :--- |
 | `constraints/compute.vmExternalIpAccess` | **Aucune adresse IP externe** sur les VMs Bastion, les nœuds GKE ou les connecteurs VPC. L'ensemble des calculs s'effectue dans des sous-réseaux privés. | `networking`, `bastion`, `compute-gke` |
-| Sortie Internet Sécurisée | Déploiement systématique de **Cloud Router + Cloud NAT** (`nat_log_filter = "ERRORS_ONLY"` par défaut pour FinOps, `"ALL"` en Profil B) pour permettre l'egress sans IP publique. | `networking` |
+| Sortie Internet Sécurisée & Egress Agentique L7 | Déploiement systématique de **Cloud Router + Cloud NAT** (`nat_log_filter = "ERRORS_ONLY"` par défaut pour FinOps, `"ALL"` en Profil B) complété en option par **Cloud Secure Web Proxy (SWP)** (`enable_secure_web_proxy`, `REGIONAL_MANAGED_PROXY` `10.10.240.0/23`, `NEXT_HOP_ROUTING_MODE`, allowlist L7 priorité 1000 + `deny-all-default-egress` priorité 65000) pour bloquer l'exfiltration par prompt injection. | `networking` |
 | Administration & Sécurité Périmétrique | Accès administratif exclusivement via **Cloud IAP (Identity-Aware Proxy)** sur la plage `35.235.240.0/20` (règle firewall ciblée sur le SA du Bastion), **OS Login** obligatoire, et stack **External HTTPS LB + Serverless NEG + WAF + IAP scopé au Backend Service** pour Cloud Run. | `networking`, `bastion`, `security-waf` |
 | Private Google Access & DNS Privé VPC-SC | Activé sur tous les sous-réseaux, complété par une zone **Cloud DNS privée `googleapis.com` → `restricted.googleapis.com` (`199.36.153.4/30`)** + route VPC dédiée auto-activée dès que `enable_vpc_sc = true` (`enable_restricted_googleapis_dns`). | `networking` |
 | Interconnexion de Services Managés | Réservation d'un bloc CIDR interne `/16` pour **Private Service Access (PSA)** via `servicenetworking.googleapis.com` (auto-activé avec GKE, désactivé par défaut en profil serverless). | `networking` |
 | Chiffrement Souverain (CMEK & HSM) | Trousseau **Cloud KMS** régional rotation 90 jours (`7776000s`), niveau `SOFTWARE` ou **`HSM`** (`kms_protection_level`, FIPS 140-2 Level 3), appliqué à GCS, BigQuery, Artifact Registry, Secret Manager, GKE, Cloud Run, Backup for GKE et au disque de démarrage du **Bastion**. | `security-kms`, `data-ai-foundation`, `bastion`, `compute-gke`, `compute-cloudrun` |
 | Supply Chain Conteneurs | Dépôt **Artifact Registry** Docker régional avec politiques de nettoyage automatiques, tags immuables en production (`deletion_protection = true`) et `roles/artifactregistry.reader` scopé au dépôt. | `artifact-registry` |
-| Gouvernance IA, Agent Engine & Anti-Exfiltration | Garde-fous LLM **Model Armor** (Prompt Injection, Jailbreak, SDP, RAI), **Secret Manager** régional, bucket GCS staging **Vertex AI Agent Engine / ADK** (CMEK), file **Cloud Tasks** de lissage Provisioned Throughput (PT), frontière `vertex_ai_data_residency` et périmètre **VPC Service Controls** optionnel. | `ai-governance` |
-| Lakehouse Vectoriel & IAM Autoritaire | Table BigQuery partitionnée/clusterisée `rag_embeddings` (`embedding FLOAT64 REPEATED`, compatible `VECTOR_SEARCH`) et politique IAM autoritaire (`google_bigquery_dataset_iam_policy`) supprimant `projectReaders`/`projectWriters`. | `data-ai-foundation`, `observability` |
+| Gouvernance IA, Agent Engine & Anti-Exfiltration | Garde-fous LLM **Model Armor** (template régional + **Floor Settings projet** imposés par l'infra sur `AI_PLATFORM` et `GOOGLE_MCP_SERVER`), **Secret Manager** régional, bucket GCS staging **Vertex AI Agent Engine / ADK** (CMEK), file **Cloud Tasks** de lissage Provisioned Throughput (PT), frontière `vertex_ai_data_residency` et périmètre **VPC Service Controls** optionnel. | `ai-governance` |
+| Lakehouse Vectoriel, RLS & Séparation Ingestion/Inférence | Table BigQuery `rag_embeddings` (`embedding FLOAT64 REPEATED`, `allowed_principals` + **Row-Level Security** `SESSION_USER() IN UNNEST(allowed_principals)`), **SA dédié d'ingestion & DLP (`ai-ingestion-sa`)**, runtimes d'inférence restreignables en lecture seule (`rag_read_only_mode = true`), politique IAM autoritaire (`google_bigquery_dataset_iam_policy`) et **sandbox gVisor MCP** (`06-agent-mcp-sandbox-deployment.yaml`). | `data-ai-foundation`, `compute-gke`, `compute-cloudrun`, `observability` |
 
 ---
 
@@ -67,6 +67,13 @@ Ce blueprint applique **Workload Identity** :
    ```hcl
    member = "serviceAccount:${var.project_id}.svc.id.goog[${var.kubernetes_namespace}/${var.kubernetes_service_account}]"
    ```
+4. **Séparation Ingestion vs Inférence & Isolation Agents MCP (Lot 4)** :
+   - Un compte de service dédié **`ai-ingestion-sa`** (`enable_ingestion_sa = true`, `roles/dlp.user`, `roles/storage.objectUser`, `roles/bigquery.dataEditor`) exécute le pipeline d'ingestion et d'assainissement PII (Cloud DLP) avec accès RLS non filtré (`rag_ingestion_full_access`).
+   - Les runtimes d'inférence GKE et Cloud Run peuvent basculer en **lecture seule** (`rag_read_only_mode = true` → `roles/bigquery.dataViewer` & `roles/storage.objectViewer`) et sont filtrés ligne par ligne via **BigQuery RLS** (`allowed_principals`).
+   - Sur GKE Autopilot, les serveurs MCP et outils agentiques non fiables s'exécutent dans un bac à sable **gVisor** (`examples/03-sample-app-manifests/06-agent-mcp-sandbox-deployment.yaml` : `runtimeClassName: gvisor`, `readOnlyRootFilesystem`, non-root, drop `ALL`).
+
+### Synchronisation Continue Architecture ⇄ Diagrammes (2D Dendrite & 3D Flygram)
+L'architecture live Terraform et ses artefacts visuels (`docs/diagrams/foundation_blueprint_v3.{dendrite,drawio,png}` et `docs/diagrams/foundation_blueprint.flygram.json`) restent alignés de façon déterministe via `make diagrams-sync` et bloquants via `make diagrams-check`, `verify.sh`, GitHub CI et le hook pre-commit (`make install-hooks`).
 
 ---
 

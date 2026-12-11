@@ -25,9 +25,16 @@ jobs:
         run: |
           bash -n scripts/bootstrap.sh
           bash -n scripts/sync-gtm.sh
+          bash -n scripts/install-hooks.sh
           bash -n .agents/skills/terraform-blueprint-validation/scripts/verify.sh
-      - name: Python Proxy Syntax Check
-        run: python3 -m py_compile examples/04-rag-comparison-chatbot/proxy.py
-      - name: Go Example Vet
+      - name: Python Syntax Check
+        run: |
+          python3 -m py_compile scripts/sync-diagrams.py
+          python3 -m py_compile examples/04-rag-comparison-chatbot/proxy.py
+      - name: Diagram & 3D Flygram Sync Gate
+        run: python3 scripts/sync-diagrams.py --check
+      - name: Go Example Vet & Race Tests
         working-directory: examples/04-rag-comparison-chatbot
-        run: go vet main.go
+        run: |
+          go vet ./...
+          go test -race ./...

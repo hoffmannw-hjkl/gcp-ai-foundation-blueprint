@@ -16,10 +16,10 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 - **Chiffrement Applicatif CMEK & Backup for GKE** :
   - Supporte `database_encryption` (`ENCRYPTED` via `enable_cmek` / `kms_key_name`) pour chiffrer les Secrets Kubernetes au niveau applicatif.
   - Synchronise l'addon `gke_backup_agent_config` via `enable_gke_backup` (le plan `google_gke_backup_backup_plan` est géré de manière centralisée dans `modules/backup-dr`).
-- **Rôles IAM Moindre Privilège (Scopés à la Ressource)** :
+- **Rôles IAM Moindre Privilège (Scopés à la Ressource & Mode Lecture Seule RAG)** :
   - `roles/aiplatform.user` : Inférence via Vertex AI (Gemini 4 / 3.8 Flash, `gemini-embedding-2`, Model Garden).
-  - `roles/bigquery.dataEditor` (strictement scopé au `dataset_id` via `google_bigquery_dataset_iam_member`) et `roles/bigquery.jobUser`.
-  - `roles/storage.objectUser` (strictement scopé à `rag_bucket_name` et `artifacts_bucket_name` via `google_storage_bucket_iam_member`, jamais au niveau projet).
+  - `roles/bigquery.dataEditor` (ou `roles/bigquery.dataViewer` si `rag_read_only_mode = true`) strictement scopé au `dataset_id` via `google_bigquery_dataset_iam_member`, et `roles/bigquery.jobUser`.
+  - `roles/storage.objectUser` (ou `roles/storage.objectViewer` sur `rag_bucket_name` si `rag_read_only_mode = true`, pour séparer l'inférence en lecture seule du pipeline d'ingestion dédié `ai-ingestion-sa`) strictement scopé aux buckets cibles via `google_storage_bucket_iam_member`, jamais au niveau projet.
   - `roles/logging.logWriter` et `roles/monitoring.metricWriter` : Observabilité native.
 
 ## 📥 Entrées (Inputs)
@@ -48,6 +48,7 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 | `enable_artifacts_bucket_iam` | Activer explicitement le binding IAM bucket artefacts (`null` = auto) | `bool` | `null` | Non |
 | `kms_key_name` | Clé Cloud KMS (CMEK) optionnelle pour `database_encryption` | `string` | `""` | Non |
 | `enable_cmek` | Active explicitement `database_encryption` (CMEK, `null` = auto si `kms_key_name` non vide) | `bool` | `null` | Non |
+| `rag_read_only_mode` | Restreindre le SA d'inférence/agent GKE en lecture seule sur les magasins RAG (`roles/bigquery.dataViewer` + `roles/storage.objectViewer`) | `bool` | `false` | Non |
 
 ## 📤 Sorties (Outputs)
 
@@ -61,6 +62,8 @@ Ce module déploie un cluster **Google Kubernetes Engine (GKE) Autopilot** priv�
 | `workload_service_account_name` | Nom du Google Service Account Workload Identity |
 | `private_endpoint_enabled` | Indique si l'endpoint privé du plan de contrôle est actif |
 | `database_encryption_key_name` | Clé Cloud KMS configurée pour le chiffrement applicatif des Secrets (ou `null`) |
+| `rag_bucket_iam_role` | Rôle IAM effectif sur le bucket RAG (`roles/storage.objectViewer` si `rag_read_only_mode = true`) |
+| `dataset_iam_role` | Rôle IAM effectif attribué par ce module sur le dataset BigQuery (`null` si géré par politique autoritaire) |
 
 ## 💡 Exemple d'Utilisation
 

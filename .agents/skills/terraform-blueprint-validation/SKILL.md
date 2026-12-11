@@ -53,13 +53,17 @@ The following production gotchas were discovered through real failures and must 
 Run the bundled 4-stage verification script (plus `make go-test` when touching `examples/04-rag-comparison-chatbot/`):
 
 ```bash
-# Offline 3-stage verification (fmt/validate + security/hygiene audit + 12 mocked tests)
+# Offline 3-stage verification (fmt/validate + security/hygiene & diagram sync audit + 14 mocked tests)
 SKIP_LIVE_PLAN=1 ./.agents/skills/terraform-blueprint-validation/scripts/verify.sh
 
 # Full 4-stage verification (adds live GCP drift check when terraform.tfstate exists)
 ./.agents/skills/terraform-blueprint-validation/scripts/verify.sh
 
-# Go RAG demonstrator static vet & race-detector unit tests
+# Synchronize & verify 2D Dendrite + 3D Flygram JSON diagrams against live Terraform
+make diagrams-sync
+make diagrams-check
+
+# Go RAG demonstrator static vet & race-detector unit tests (9 tests)
 make go-test
 ```
 
@@ -71,13 +75,14 @@ make go-test
    $TERRAFORM validate
    ```
    *(Automatically iterates across root, all 12 `modules/*`, and all `examples/*`).*
-2. **Stage `[2/4]` Static Security & Hygiene Audit**:
+2. **Stage `[2/4]` Static Security, Hygiene & Diagram Sync Audit**:
    - Blocks unauthenticated public Cloud Run flags, singular BigQuery project-owner IAM typos (enforces `projectOwners`), missing WORM lock, missing GCS `public_access_prevention = "enforced"`, and internal Google URLs/workstation paths in GTM docs.
-3. **Stage `[3/4]` Offline Mocked Terraform Unit Tests (`12` tests)**:
+   - Runs `python3 scripts/sync-diagrams.py --check` to enforce zero drift and zero public-hygiene violations across `docs/diagrams/foundation_blueprint.flygram.json` (3D Flygram) and `docs/diagrams/foundation_blueprint_v3.dendrite` (2D Bento diagram).
+3. **Stage `[3/4]` Offline Mocked Terraform Unit Tests (`14` tests)**:
    ```bash
    $TERRAFORM test -no-color
    ```
-   *(Runs `tests/profiles.tftest.hcl`: Profile A FinOps defaults, Profile B CMEK/Governance/Bastion CMEK + VM Backup, Cloud Run WAF LB + scoped IAP, VPC-SC `restricted.googleapis.com` private DNS + KMS `HSM`, and negative variable validations).*
+   *(Runs `tests/profiles.tftest.hcl`: Profile A FinOps defaults, Profile B CMEK/Governance/Bastion CMEK + VM Backup, Cloud Run WAF LB + scoped IAP, VPC-SC `restricted.googleapis.com` private DNS + KMS `HSM`, Lot 4 Model Armor Floor Settings + Cloud Secure Web Proxy + BigQuery RLS & Ingestion SA + Read-Only Inference SA, and negative variable validations).*
 4. **Stage `[4/4]` Live Zero-Drift Check (if authenticated to GCP)**:
    ```bash
    GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token) $TERRAFORM plan -detailed-exitcode -no-color
@@ -93,4 +98,5 @@ Before approving any CL or PR on `gcp-ai-foundation-blueprint`, verify:
 - [ ] Data-plane IAM bindings use resource-scoped resources (`google_storage_bucket_iam_member`, `google_bigquery_dataset_iam_member`, `google_iap_web_backend_service_iam_member` for Cloud Run LB / `google_iap_web_iam_member` for GKE Ingress) rather than `google_project_iam_member`.
 - [ ] All `google_storage_bucket` resources (including Agent Engine staging and `scripts/bootstrap.sh` tfstate) enforce `public_access_prevention = "enforced"` and `uniform_bucket_level_access = true`.
 - [ ] Cloud KMS CMEK (`SOFTWARE` or `HSM`) covers GCS, BigQuery (Lakehouse + `rag_embeddings` + Logs), Artifact Registry, Secret Manager, GKE, Cloud Run, Backup for GKE, and Bastion boot disk (`enable_bastion_cmek`).
-- [ ] `SKIP_LIVE_PLAN=1 ./.agents/skills/terraform-blueprint-validation/scripts/verify.sh` exits `0` (`12 passed, 0 failed`), `make go-test` passes, and `README.md`, `README-EN.md`, `modules/*/README.md`, and `terraform.tfvars.example` match live code.
+- [ ] Lot 4 Agentic & RAG Zero-Trust controls are validated when enabled: Model Armor Floor Settings (`AI_PLATFORM` + `GOOGLE_MCP_SERVER`), Cloud Secure Web Proxy (`NEXT_HOP_ROUTING_MODE` + default `DENY` rule), BigQuery RLS (`allowed_principals`) + separated Ingestion SA (`ai-ingestion-sa`) vs Read-Only Inference SA (`rag_read_only_mode`), and gVisor MCP sandbox (`06-agent-mcp-sandbox-deployment.yaml`).
+- [ ] `SKIP_LIVE_PLAN=1 ./.agents/skills/terraform-blueprint-validation/scripts/verify.sh` exits `0` (`14 passed, 0 failed`, including `scripts/sync-diagrams.py --check`), `make diagrams-check` and `make go-test` (**9 Go `-race` tests**) pass, and `README.md`, `README-EN.md`, `modules/*/README.md`, `docs/diagrams/*`, and `terraform.tfvars.example` match live code.

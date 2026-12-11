@@ -11,8 +11,9 @@ Ce module fournit une infrastructure d'exécution **Serverless** basée sur **Cl
   - `min_instance_count = 0` et `cpu_idle = true` par défaut (avec `startup_cpu_boost = true`) : coût quasi nul au repos tout en maintenant le streaming SSE/LLM actif sur `request_timeout = "300s"`.
 - **Intégration Native WAF / External HTTPS LB (`modules/security-waf`)** :
   - Exporte `service_name` pour le rattachement direct au Serverless NEG (`cloudrun_neg`) de `modules/security-waf`. Lorsque `enable_waf = true` au niveau racine, `ingress_settings` bascule automatiquement sur `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` pour empêcher tout contournement du WAF et d'IAP.
-- **Compte de Service Dédié & IAM Scopé à la Ressource** :
+- **Compte de Service Dédié & IAM Scopé à la Ressource (Mode Lecture Seule RAG)** :
   - Liaison `roles/aiplatform.user`, `roles/bigquery.jobUser` et `roles/logging.logWriter` au projet, et droits données strictement scopés aux ressources cibles : `google_bigquery_dataset_iam_member` (`dataset_id`) et `google_storage_bucket_iam_member` (`rag_bucket_name`, `artifacts_bucket_name`).
+  - Lorsque `rag_read_only_mode = true`, le compte de service d'inférence Cloud Run est restreint à `roles/bigquery.dataViewer` et `roles/storage.objectViewer` sur les magasins RAG (séparation stricte avec le compte d'ingestion dédié).
 - **Chiffrement CMEK & Protection** :
   - Chiffrement de l'image conteneur de révision via `enable_cmek` / `kms_key_name` (`template.encryption_key`) et protection `deletion_protection`.
 
@@ -50,6 +51,7 @@ Ce module fournit une infrastructure d'exécution **Serverless** basée sur **Cl
 | `deletion_protection` | Activer la protection contre la suppression du service Cloud Run | `bool` | `false` | Non |
 | `kms_key_name` | Clé Cloud KMS CryptoKey (CMEK) pour chiffrer les révisions conteneur | `string` | `""` | Non |
 | `enable_cmek` | Activer explicitement le chiffrement CMEK (`null` = auto si `kms_key_name` non vide) | `bool` | `null` | Non |
+| `rag_read_only_mode` | Restreindre le SA d'inférence/agent Cloud Run en lecture seule sur les magasins RAG (`roles/bigquery.dataViewer` + `roles/storage.objectViewer`) | `bool` | `false` | Non |
 
 ## 📤 Sorties (Outputs)
 
@@ -62,6 +64,8 @@ Ce module fournit une infrastructure d'exécution **Serverless** basée sur **Cl
 | `vpc_connector_id` | Identifiant du connecteur Serverless VPC Access (ou `null` en Direct VPC Egress) |
 | `encryption_key` | Clé Cloud KMS configurée sur la révision Cloud Run (ou `null` si Google-managed) |
 | `cpu_idle` | État effectif du throttling CPU hors requête (`true` par défaut) |
+| `rag_bucket_iam_role` | Rôle IAM effectif sur le bucket RAG (`roles/storage.objectViewer` si `rag_read_only_mode = true`) |
+| `dataset_iam_role` | Rôle IAM effectif attribué par ce module sur le dataset BigQuery (`null` si géré par politique autoritaire) |
 
 ## 💡 Exemple d'Utilisation
 

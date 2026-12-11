@@ -56,15 +56,18 @@ WAF_POLICY=$(terraform output -raw waf_policy_name)
 GLOBAL_IP_NAME=$(terraform output -raw external_ip_name)
 AR_REPO_URL=$(terraform output -raw artifact_registry_repository_url)
 MODEL_ARMOR_TEMPLATE=$(terraform output -raw model_armor_template_name)
+MODEL_ARMOR_FLOOR=$(terraform output -raw model_armor_floor_setting_name)
+INGESTION_SA=$(terraform output -raw ingestion_service_account_email)
+SWP_GATEWAY_ID=$(terraform output -raw swp_gateway_id)
 ```
 
-> 💡 **Contrat JSON Unifié** : Vous pouvez également consommer l'ensemble de ces paramètres en une commande via `terraform output -json agentic_platform_config` (qui inclut `artifact_registry_url`, `vertex_ai_data_residency`, les modèles GA 2026 recommandés, `bigquery_vector_table_id`, `agent_engine_staging_bucket_url` et `pt_smoothing_queue_id`).
+> 💡 **Contrat JSON Unifié** : Vous pouvez également consommer l'ensemble de ces paramètres en une commande via `terraform output -json agentic_platform_config` (qui inclut `artifact_registry_url`, `vertex_ai_data_residency`, les modèles GA 2026 recommandés, `bigquery_vector_table_id`, `vector_rls_enabled`, `ingestion_service_account_email`, `rag_read_only_mode`, `model_armor_floor_setting_name`, `swp_gateway_id`, `agent_engine_staging_bucket_url` et `pt_smoothing_queue_id`).
 
 ---
 
 ## 2. Option A : Déploiement sur GKE Autopilot (Workspace Production Souveraine)
 
-Les manifests de référence complets sont disponibles dans [`examples/03-sample-app-manifests/`](../examples/03-sample-app-manifests/) (`00-namespace.yaml` à `05-ingress.yaml`), pré-alignés sur le namespace **`ai-workloads`** et le KSA **`ai-workload-sa`**.
+Les manifests de référence complets sont disponibles dans [`examples/03-sample-app-manifests/`](../examples/03-sample-app-manifests/) (`00-namespace.yaml` à `06-agent-mcp-sandbox-deployment.yaml`), pré-alignés sur le namespace **`ai-workloads`**, le KSA d'inférence **`ai-workload-sa`**, le KSA d'ingestion **`ai-ingestion-sa`** (séparé pour l'écriture RAG & DLP lorsque `rag_read_only_mode = true`) et le déploiement **sandbox gVisor** (`06-agent-mcp-sandbox-deployment.yaml`, `runtimeClassName: gvisor`, `readOnlyRootFilesystem: true`, non-root) pour isoler les serveurs MCP et outils agentiques.
 
 ### Étape 2.1 : Packager et publier votre conteneur dans l'Artifact Registry Terraform
 
@@ -84,9 +87,10 @@ gcloud builds submit \
 
 ### Étape 2.2 : Créer le Namespace `ai-workloads` et configurer Workload Identity (Zéro Clé JSON)
 
-Le blueprint associe automatiquement le Google Service Account (`roles/aiplatform.user`, `roles/bigquery.dataEditor`, `roles/storage.objectUser`, `roles/artifactregistry.reader`) au couple Kubernetes par défaut :
+Le blueprint associe automatiquement le Google Service Account (`roles/aiplatform.user`, `roles/bigquery.dataEditor` ou `roles/bigquery.dataViewer` si `rag_read_only_mode = true`, `roles/storage.objectUser` ou `roles/storage.objectViewer`, `roles/artifactregistry.reader`) au couple Kubernetes par défaut, et provisionne un second SA dédié à l'ingestion & DLP (`enable_ingestion_sa = true`) avec accès non filtré à la table vectorielle **BigQuery RLS** (`allowed_principals`) :
 - **Namespace Kubernetes** : `ai-workloads` (`gke_kubernetes_namespace`)
-- **K8s Service Account (KSA)** : `ai-workload-sa` (`gke_kubernetes_service_account`)
+- **K8s Service Account Inférence (KSA)** : `ai-workload-sa` (`gke_kubernetes_service_account`)
+- **K8s Service Account Ingestion & DLP (KSA)** : `ai-ingestion-sa` (`gke_ingestion_service_account`)
 
 Créez `00-namespace.yaml` et `01-service-account.yaml` :
 
@@ -301,6 +305,8 @@ kubectl apply -f 03-deployment.yaml
 kubectl apply -f 04-service.yaml
 kubectl apply -f 05-managed-cert.yaml
 kubectl apply -f 05-ingress.yaml
+# Optionnel (agents MCP / outils isolés en noyau espace utilisateur gVisor) :
+kubectl apply -f 06-agent-mcp-sandbox-deployment.yaml
 
 # Vérifier le statut des Pods
 kubectl get pods -n ai-workloads -w
